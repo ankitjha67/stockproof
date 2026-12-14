@@ -1,0 +1,901 @@
+"""Serve the StockProof prototype on this device with `python -m stockproof`."""
+
+import argparse
+import base64
+import binascii
+import json
+import os
+import re
+import sqlite3
+import sys
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import BoundedSemaphore
+from urllib.parse import parse_qs, quote, urlsplit
+
+from .documents import DocumentError, MAX_FILE_BYTES, check_upload, detect_document_kind
+from .gstr2b import validate_gstr2b_upload
+from .reconcile import reconcile
+from .store import CaseNotFound, Vault, format_stock_schedule_csv
+
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+FIXTURES = ROOT / "fixtures"
+MAX_FILES = 8
+MAX_REQUEST = 26 * 1024 * 1024
+MAX_TOTAL = 18 * 1024 * 1024
+MAX_VERIFY = 4 * 1024 * 1024
+WORKERS = BoundedSemaphore(2)
+CASE_PATH = re.compile(r"/api/cases/([0-9a-f]{32})(?:/(versions)/([1-9]\d{0,2})|/(shares|consents)(?:/([0-9a-f]{32}))?|/(diff|bundle))?")
+SHARE_API_PATH = re.compile(r"/api/shares/([0-9a-f]{32})(?:/(comments|bundle|files)(?:/([0-9a-f]{64}))?)?")
+SHARE_PAGE_PATH = re.compile(r"/share/([0-9a-f]{32})")
+VERIFY_SEAL_PATH = re.compile(r"/verify/([0-9a-fA-F]{1,128})")
+SHOP_PATH = re.compile(r"/api/shops/([0-9a-f]{32})(?:/(documents|aliases|position|cover-check|claim-inputs)(?:/([0-9a-f]{32}))?)?")
+WEB_FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+             "/app.js": ("app.js", "text/javascript"), "/packet.js": ("packet.js", "text/javascript"),
+             "/dashboard.js": ("dashboard.js", "text/javascript"), "/surveyor.js": ("surveyor.js", "text/javascript")}
+MEDIA_TYPES = {".csv": "text/csv", ".txt": "text/plain", ".pdf": "application/pdf",
+               ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
+SAMPLES = {"opening-count.csv": ("opening", "text/csv"), "supplier-invoice.pdf": ("invoice", "application/pdf"),
+           "sales-register.csv": ("sale", "text/csv"), "supplier-return.png": ("return", "image/png")}
+LEDGER_DIR = FIXTURES / "ledger"
+LEDGER_WEEKS = [
+    {"label": "Opening count", "files": [("opening-count.csv", "opening", "2026-11-01")]},
+    {"label": "Week 1 (3-7 Nov)", "files": [("invoice-week1.csv", "invoice", "2026-11-05"), ("sales-week1.csv", "sale", "2026-11-07")]},
+    {"label": "Week 2 (10-14 Nov)", "files": [("invoice-week2.csv", "invoice", "2026-11-12"), ("sales-week2.csv", "sale", "2026-11-14")]},
+    {"label": "Week 3 (17-22 Nov)", "files": [("invoice-week3.csv", "invoice", "2026-11-19"), ("sales-week3.csv", "sale", "2026-11-22")]},
+]
+
+
+def parse_request(payload):
+    if not isinstance(payload, dict):
+        raise DocumentError("Send a reconciliation request object.")
+    files = payload.get("files")
+    if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
+        raise DocumentError("Add between one and eight documents.")
+    if not isinstance(payload.get("coverage_attested"), bool):
+        raise DocumentError("Specify whether the movement records cover the selected dates.")
+    if not all(isinstance(payload.get(key), str) and len(payload[key]) <= 16 for key in ("start", "end")):
+        raise DocumentError("Select the start and cutoff dates.")
+    overrides = payload.get("overrides", {})
+    if not isinstance(overrides, dict) or len(overrides) > 250:
+        raise DocumentError("Send up to 250 manual matches per report.")
+    salvage = payload.get("salvage", {})
+    if salvage is None:
+        salvage = {}
+    if not isinstance(salvage, dict) or len(salvage) > 200:
+        raise DocumentError("Send up to 200 salvage splits per report.")
+    uploads = []
+    total = 0
+    for file in files:
+        if not isinstance(file, dict) or not isinstance(file.get("content"), str):
+            raise DocumentError("Invalid file data.")
+        encoded = file["content"]
+        if len(encoded) > (MAX_FILE_BYTES * 4 // 3) + 4:
+            raise DocumentError("Each document must be no larger than 6 MB.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode a document. Select it again.") from exc
+        name, kind = file.get("name"), file.get("kind")
+        check_upload(name, kind, raw)
+        uploads.append((name, kind, raw))
+        total += len(raw)
+        if total > MAX_TOTAL:
+            raise DocumentError("Use at most 18 MB of documents in one report.")
+    gstr2b = None
+    if payload.get("gstr2b") is not None:
+        g = payload["gstr2b"]
+        if not isinstance(g, dict) or not isinstance(g.get("content"), str):
+            raise DocumentError("Invalid GSTR-2B file data.")
+        g_encoded = g["content"]
+        if len(g_encoded) > (MAX_FILE_BYTES * 4 // 3) + 4:
+            raise DocumentError("GSTR-2B file must be no larger than 6 MB.")
+        try:
+            g_raw = base64.b64decode(g_encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode the GSTR-2B file. Select it again.") from exc
+        validate_gstr2b_upload(g.get("name"), g_raw)
+        total += len(g_raw)
+        if total > MAX_TOTAL:
+            raise DocumentError("Use at most 18 MB of documents in one report.")
+        gstr2b = (g["name"], g_raw)
+    return uploads, {"catalog": payload.get("catalog"), "start": payload["start"], "end": payload["end"],
+                     "coverage_attested": payload["coverage_attested"], "overrides": overrides, "salvage": salvage,
+                     "gstr2b": gstr2b}
+
+
+def run_reconcile(uploads, args):
+    return reconcile(uploads, args["catalog"], args["start"], args["end"], args["coverage_attested"],
+                     args["overrides"], args.get("salvage"), args.get("gstr2b"))
+
+
+def decode_request(payload):
+    return run_reconcile(*parse_request(payload))
+
+
+class StockProofServer(ThreadingHTTPServer):
+    vault = None
+    daemon_threads = True
+    max_connections = 64
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._connections = BoundedSemaphore(self.max_connections)
+
+    def process_request(self, request, client_address):
+        """Refuse connections beyond a fixed cap so slow clients cannot exhaust threads."""
+        if not self._connections.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._connections.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._connections.release()
+
+
+def content_disposition(name):
+    """Build an attachment header safe for latin-1 transport with an RFC 5987 UTF-8 name."""
+    base = Path(str(name)).name or "download"
+    ascii_name = "".join(ch if 32 <= ord(ch) < 127 and ch not in '"\\;' else "_" for ch in base) or "download"
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(base, safe='')}"
+
+
+class Handler(BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(20)
+
+    def respond(self, status, value, media_type="application/json", extra_headers=None):
+        if not isinstance(value, bytes):
+            value = json.dumps(value, ensure_ascii=True).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", media_type + ("; charset=utf-8" if media_type.startswith("text/") else ""))
+        self.send_header("Content-Length", str(len(value)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        for header, header_val in (extra_headers or {}).items():
+            self.send_header(header, header_val)
+        self.end_headers()
+        try:
+            self.wfile.write(value)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError):
+            return
+
+    def parsed_path(self):
+        split = urlsplit(self.path)
+        return split.path, parse_qs(split.query, keep_blank_values=False)
+
+    def do_GET(self):
+        path, query = self.parsed_path()
+        if path in WEB_FILES:
+            filename, media_type = WEB_FILES[path]
+            self.respond(200, (WEB / filename).read_bytes(), media_type)
+        elif path == "/api/demo":
+            self.respond(200, {"start": "2026-11-01", "end": "2026-11-16",
+                               "catalog": (FIXTURES / "catalog.csv").read_text(encoding="utf-8"),
+                               "files": [{"name": name, "kind": kind, "url": f"/samples/{name}"}
+                                         for name, (kind, _) in SAMPLES.items()]})
+        elif path.startswith("/samples/"):
+            filename = path[9:]
+            if filename in SAMPLES:
+                self.respond(200, (FIXTURES / filename).read_bytes(), SAMPLES[filename][1])
+                return
+            if filename.startswith("ledger/"):
+                ledger_file = LEDGER_DIR / filename[7:]
+                if ledger_file.exists() and ledger_file.resolve().parent == LEDGER_DIR.resolve():
+                    self.respond(200, ledger_file.read_bytes(), "text/csv")
+                    return
+            self.respond(404, {"error": "Sample not found."})
+        elif SHARE_PAGE_PATH.fullmatch(path):
+            self.respond(200, (WEB / "surveyor.html").read_bytes(), "text/html")
+        elif match := VERIFY_SEAL_PATH.fullmatch(path):
+            self.guarded(lambda: self.vault().lookup_seal(match.group(1)))
+        elif path == "/api/vault/health":
+            self.guarded(lambda: self.vault().integrity_check())
+        elif path == "/api/vault/backup":
+            self.download_vault_backup()
+        elif path == "/api/broker/summary":
+            self.guarded(lambda: self.vault().broker_summary(), heavy=True)
+        elif path == "/api/cases" or CASE_PATH.fullmatch(path):
+            case_match = CASE_PATH.fullmatch(path)
+            if case_match and case_match.group(6) == "bundle":
+                self.download_case_bundle(case_match.group(1), query)
+            else:
+                self.guarded(lambda: self.read_cases(path, query))
+        elif match := SHARE_API_PATH.fullmatch(path):
+            token, action, file_hash = match.groups()
+            if action == "files" and file_hash:
+                self.download_share_file(token, file_hash)
+            elif action == "bundle" and file_hash is None:
+                self.download_share_bundle(token)
+            elif action is None:
+                self.guarded(lambda: self.vault().open_share(token))
+            else:
+                self.respond(404, {"error": "Page not found."})
+        elif path == "/api/shops" or SHOP_PATH.fullmatch(path):
+            shop_match = SHOP_PATH.fullmatch(path)
+            heavy = bool(shop_match and shop_match.group(2) in {"position", "cover-check", "claim-inputs"})
+            self.guarded(lambda: self.read_shops(path, query), heavy=heavy)
+        elif path == "/api/ledger-demo":
+            self.guarded(self.ledger_demo_data)
+        else:
+            self.respond(404, {"error": "Page not found."})
+
+    def local(self):
+        port = self.server.server_port
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.headers.get("Host") in allowed_hosts and (self.headers.get("Origin") is None
+                or self.headers["Origin"] in {f"http://{host}" for host in allowed_hosts}):
+            return True
+        try:
+            pending = int(self.headers.get("Content-Length", "0"))
+            if 0 < pending <= 1_048_576:
+                self.rfile.read(pending)
+        except (ValueError, OSError):
+            pass
+        self.respond(403, {"error": "Open StockProof directly from this device."})
+        return False
+
+    def vault(self):
+        vault = getattr(self.server, "vault", None)
+        if vault is None:
+            raise DocumentError("Case storage is not enabled on this server.")
+        return vault
+
+    def body(self, limit):
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 1 <= length <= limit or self.headers.get_content_type() != "application/json":
+            raise DocumentError("Send JSON within the documented size limit.")
+        return json.loads(self.rfile.read(length))
+
+    def guarded(self, action, heavy=False):
+        if not self.local():
+            return
+        if heavy and not WORKERS.acquire(blocking=False):
+            self.respond(429, {"error": "StockProof is processing another report. Retry in a moment."})
+            return
+        try:
+            self.respond(200, action())
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+        except CaseNotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+        except (ValueError, UnicodeError, TimeoutError, RecursionError, TypeError, KeyError, AttributeError):
+            self.respond(400, {"error": "The request could not be read. Check your inputs and retry."})
+        finally:
+            if heavy:
+                WORKERS.release()
+
+    def read_cases(self, path, query=None):
+        vault = self.vault()
+        if path == "/api/cases":
+            return {"cases": vault.list()}
+        case_id, ver_tag, number, share_tag, share_token, extra_tag = CASE_PATH.fullmatch(path).groups()
+        if ver_tag == "versions" and number:
+            return vault.version(case_id, int(number))
+        if share_tag == "shares" and share_token is None:
+            return {"shares": vault.list_shares(case_id)}
+        if share_tag == "consents" and share_token is None:
+            return {"consents": vault.list_consents(case_id)}
+        if extra_tag == "diff":
+            q = query or {}
+            try:
+                from_v = int((q.get("from") or [""])[0])
+                to_v = int((q.get("to") or [""])[0])
+            except ValueError as exc:
+                raise DocumentError("Provide integer 'from' and 'to' version numbers.") from exc
+            return vault.diff_versions(case_id, from_v, to_v)
+        if share_tag is not None or extra_tag is not None:
+            raise CaseNotFound("Page not found.")
+        latest, blobs, history, audit = vault.open(case_id)
+        files = [{"name": file["name"], "kind": file["kind"], "content": base64.b64encode(blobs[file["hash"]]).decode()}
+                 for file in latest["seal"]["inputs"]["files"]]
+        gstr2b_in = latest["seal"]["inputs"].get("gstr2b")
+        gstr2b_out = (
+            {"name": gstr2b_in["name"], "content": base64.b64encode(blobs[gstr2b_in["hash"]]).decode()}
+            if isinstance(gstr2b_in, dict) and gstr2b_in.get("hash") in blobs else None
+        )
+        return {"latest": latest, "files": files, "gstr2b": gstr2b_out, "history": history, "audit": audit,
+                "shares": vault.list_shares(case_id), "consents": vault.list_consents(case_id),
+                "comments": vault.list_case_comments(case_id)}
+
+    def download_vault_backup(self):
+        if not self.local():
+            return
+        try:
+            name, data, digest_hex = self.vault().backup_bytes()
+            self.respond(
+                200, data, "application/octet-stream",
+                {"Content-Disposition": content_disposition(name), "X-StockProof-SHA256": digest_hex},
+            )
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+
+    def download_case_bundle(self, case_id, query):
+        if not self.local():
+            return
+        try:
+            ver_param = (query.get("version") or [None])[0]
+            version = int(ver_param) if ver_param is not None else None
+            name, data = self.vault().export_case_bundle(case_id, version)
+            self.respond(200, data, "application/zip", {"Content-Disposition": content_disposition(name)})
+        except (DocumentError, ValueError) as exc:
+            self.respond(400, {"error": str(exc)})
+        except CaseNotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+
+    def download_share_bundle(self, token):
+        if not self.local():
+            return
+        try:
+            name, data = self.vault().export_share_bundle(token)
+            self.respond(200, data, "application/zip", {"Content-Disposition": content_disposition(name)})
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+        except CaseNotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+
+    def create_case_share(self, case_id):
+        vault = self.vault()
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a surveyor share request object.")
+        return vault.create_share(
+            case_id,
+            version=payload.get("version"),
+            expires_hours=payload.get("expires_hours", 72),
+            label=payload.get("label"),
+            consent_confirmed=payload.get("consent_confirmed", True),
+            redact_pii_flag=bool(payload.get("redact_pii", False)),
+        )
+
+    def record_case_consent(self, case_id):
+        vault = self.vault()
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a consent request object.")
+        return vault.record_consent(case_id, "case", payload.get("purpose", ""))
+
+    def add_share_comment(self, token):
+        vault = self.vault()
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a surveyor review comment object.")
+        return vault.add_review_comment(
+            token,
+            payload.get("row_id", ""),
+            payload.get("decision", ""),
+            payload.get("reviewer", ""),
+            payload.get("comment", ""),
+        )
+
+    def download_share_file(self, token, file_hash):
+        if not self.local():
+            return
+        try:
+            name, data = self.vault().get_share_blob(token, file_hash)
+            safe_name = Path(name).name
+            media = MEDIA_TYPES.get(Path(safe_name).suffix.lower(), "application/octet-stream")
+            self.respond(200, data, media, {"Content-Disposition": content_disposition(safe_name)})
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+        except CaseNotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+
+    def save_case(self):
+        vault = self.vault()
+        payload = self.body(MAX_REQUEST)
+        uploads, args = parse_request(payload)
+        case_id = payload.get("case_id")
+        if case_id is not None and not isinstance(case_id, str):
+            raise DocumentError("Use a saved case ID or leave it out to start a new case.")
+        export, created = vault.save(payload.get("title"), uploads, args, run_reconcile(uploads, args), case_id)
+        return {"saved": export, "created": created}
+
+    def read_shops(self, path, query):
+        vault = self.vault()
+        if path == "/api/shops":
+            return {"shops": vault.list_shops()}
+        match = SHOP_PATH.fullmatch(path)
+        shop_id, action, sub_id = match.groups()
+        if sub_id is not None:
+            raise CaseNotFound("Page not found.")
+        as_of = (query.get("as_of") or [None])[0] or self.headers.get("X-As-Of") or None
+        start = (query.get("start") or [None])[0] or self.headers.get("X-Start") or None
+        if action == "position":
+            return vault.shop_position(shop_id, as_of, start)
+        if action == "cover-check":
+            return vault.cover_check(shop_id, as_of)
+        if action == "claim-inputs":
+            data = vault.shop_claim_inputs(shop_id, as_of, start)
+            return {
+                "shop_id": data["shop_id"], "name": data["name"], "catalog": data["catalog"],
+                "start": data["start"], "end": data["end"],
+                "files": [{"name": name, "kind": kind, "content": base64.b64encode(raw).decode()}
+                          for name, kind, raw in data["files"]],
+            }
+        if action == "documents":
+            return {"entries": vault.list_ledger_entries(shop_id)}
+        if action == "aliases":
+            return {"aliases": vault.list_shop_aliases(shop_id)}
+        return vault.get_shop(shop_id)
+
+    def ledger_demo_data(self):
+        catalog = (LEDGER_DIR / "catalog.csv").read_text(encoding="utf-8")
+        weeks = []
+        for week in LEDGER_WEEKS:
+            files = []
+            for name, kind, doc_date in week["files"]:
+                path = LEDGER_DIR / name
+                if path.exists():
+                    files.append({"name": name, "kind": kind, "date": doc_date, "url": f"/samples/ledger/{name}"})
+            weeks.append({"label": week["label"], "files": files})
+        return {"catalog": catalog, "weeks": weeks, "sum_insured": 250000, "policy_number": "PIB-2026-VGS-001",
+                "as_of": "2026-11-22"}
+
+    def create_shop(self):
+        vault = self.vault()
+        payload = self.body(MAX_REQUEST)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a shop creation request.")
+        name = payload.get("name", "")
+        catalog = payload.get("catalog", "")
+        return vault.create_shop(name, catalog, payload.get("sum_insured"), payload.get("policy_number"))
+
+    def add_shop_document(self, shop_id):
+        vault = self.vault()
+        payload = self.body(MAX_REQUEST)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a document addition request.")
+        encoded = payload.get("content", "")
+        if not isinstance(encoded, str) or len(encoded) > (MAX_FILE_BYTES * 4 // 3) + 4:
+            raise DocumentError("Each document must be no larger than 6 MB.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode a document. Select it again.") from exc
+        name = payload.get("name", "")
+        kind = payload.get("kind", "")
+        doc_date = payload.get("date", "")
+        check_upload(name, kind, raw)
+        return vault.add_document(shop_id, name, kind, raw, doc_date)
+
+    def add_shop_alias_handler(self, shop_id):
+        vault = self.vault()
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a shop alias request.")
+        return vault.add_shop_alias(
+            shop_id,
+            payload.get("alias", ""),
+            payload.get("sku", ""),
+            payload.get("note", ""),
+        )
+
+    def update_shop_handler(self, shop_id):
+        vault = self.vault()
+        payload = self.body(MAX_REQUEST)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a shop update request.")
+        return vault.update_shop(
+            shop_id,
+            payload.get("sum_insured"),
+            payload.get("policy_number"),
+            payload.get("catalog"),
+            update_sum_insured="sum_insured" in payload,
+            update_policy_number="policy_number" in payload,
+            update_catalog="catalog" in payload,
+        )
+
+    def detect_kind_route(self):
+        """Read the body once, then hold a worker slot only when OCR is requested."""
+        if not self.local():
+            return
+        try:
+            self._cached_body = self.body(MAX_REQUEST)
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+            return
+        except (ValueError, UnicodeError, TimeoutError, RecursionError):
+            self.respond(400, {"error": "The request could not be read. Check your inputs and retry."})
+            return
+        heavy = isinstance(self._cached_body, dict) and self._cached_body.get("allow_ocr") is True
+        self.guarded(self.detect_kind_handler, heavy=heavy)
+
+    def detect_kind_handler(self):
+        payload = self._cached_body if getattr(self, "_cached_body", None) is not None else self.body(MAX_REQUEST)
+        if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
+            raise DocumentError("Send a file name and base64 content to detect document type.")
+        encoded = payload["content"]
+        if len(encoded) > (MAX_FILE_BYTES * 4 // 3) + 4:
+            raise DocumentError("Each document must be no larger than 6 MB.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode a document. Select it again.") from exc
+        allow_ocr = payload.get("allow_ocr") is True
+        return detect_document_kind(payload.get("name", ""), raw, allow_ocr=allow_ocr)
+
+    def _decode_bundle_payload(self):
+        payload = self.body(MAX_REQUEST)
+        if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
+            raise DocumentError("Send base64 ZIP bundle content to verify.")
+        encoded = payload["content"]
+        if len(encoded) > (MAX_TOTAL * 4 // 3) + 4:
+            raise DocumentError("Evidence bundles are limited to 18 MB.")
+        try:
+            return base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode the evidence bundle. Select it again.") from exc
+
+    def verify_bundle_handler(self):
+        return self.vault().verify_bundle(self._decode_bundle_payload())
+
+    def import_bundle_handler(self):
+        unpacked = self.vault().unpack_bundle(self._decode_bundle_payload())
+        return {
+            "verification": unpacked["verification"],
+            "title": unpacked["title"],
+            "start": unpacked["start"],
+            "end": unpacked["end"],
+            "coverage_attested": unpacked["coverage_attested"],
+            "catalog": unpacked["catalog"],
+            "overrides": unpacked["overrides"],
+            "salvage": unpacked["salvage"],
+            "gstr2b": (
+                {"name": unpacked["gstr2b"][0], "content": base64.b64encode(unpacked["gstr2b"][1]).decode()}
+                if unpacked.get("gstr2b") else None
+            ),
+            "files": [{"name": name, "kind": kind, "content": base64.b64encode(raw).decode()}
+                      for name, kind, raw in unpacked["files"]],
+            "surveyor_comments": unpacked["surveyor_comments"],
+        }
+
+    def do_POST(self):
+        path, _ = self.parsed_path()
+        if path == "/api/reconcile":
+            self.guarded(lambda: decode_request(self.body(MAX_REQUEST)), heavy=True)
+        elif path == "/api/detect-kind":
+            self.detect_kind_route()
+        elif path == "/api/cases":
+            self.guarded(self.save_case, heavy=True)
+        elif match := CASE_PATH.fullmatch(path):
+            case_id, _, _, share_tag, share_token, extra_tag = match.groups()
+            if extra_tag is None and share_tag == "shares" and share_token is None:
+                self.guarded(lambda: self.create_case_share(case_id))
+            elif extra_tag is None and share_tag == "consents" and share_token is None:
+                self.guarded(lambda: self.record_case_consent(case_id))
+            else:
+                self.respond(404, {"error": "Page not found."})
+        elif match := SHARE_API_PATH.fullmatch(path):
+            token, action, sub = match.groups()
+            if action == "comments" and sub is None:
+                self.guarded(lambda: self.add_share_comment(token))
+            else:
+                self.respond(404, {"error": "Page not found."})
+        elif path == "/api/verify":
+            self.guarded(lambda: self.vault().verify(self.body(MAX_VERIFY)))
+        elif path == "/api/verify-bundle":
+            self.guarded(self.verify_bundle_handler, heavy=True)
+        elif path == "/api/import-bundle":
+            self.guarded(self.import_bundle_handler, heavy=True)
+        elif path == "/api/shops":
+            self.guarded(self.create_shop)
+        elif match := SHOP_PATH.fullmatch(path):
+            shop_id, action, sub_id = match.groups()
+            if action == "documents" and sub_id is None:
+                self.guarded(lambda: self.add_shop_document(shop_id), heavy=True)
+            elif action == "aliases" and sub_id is None:
+                self.guarded(lambda: self.add_shop_alias_handler(shop_id))
+            elif action is None and sub_id is None:
+                self.guarded(lambda: self.update_shop_handler(shop_id))
+            else:
+                self.respond(404, {"error": "Page not found."})
+        else:
+            self.respond(404, {"error": "Page not found."})
+
+    def do_DELETE(self):
+        path, _ = self.parsed_path()
+        match = CASE_PATH.fullmatch(path)
+        if match:
+            case_id, ver_tag, _, share_tag, share_token, extra_tag = match.groups()
+            if ver_tag is None and share_tag is None and extra_tag is None:
+                self.guarded(lambda: self.vault().delete(case_id) or {"deleted": case_id})
+                return
+            if share_tag == "shares" and share_token is not None:
+                self.guarded(lambda: self.vault().revoke_share(case_id, share_token))
+                return
+            if share_tag == "consents" and share_token is not None:
+                self.guarded(lambda: self.vault().withdraw_consent(case_id, share_token))
+                return
+        shop_match = SHOP_PATH.fullmatch(path)
+        if shop_match:
+            shop_id, action, sub_id = shop_match.groups()
+            if action is None and sub_id is None:
+                self.guarded(lambda: self.vault().delete_shop(shop_id) or {"deleted": shop_id})
+                return
+            if action == "documents" and sub_id is not None:
+                self.guarded(lambda: self.vault().delete_ledger_entry(shop_id, sub_id) or {"deleted": sub_id})
+                return
+            if action == "aliases" and sub_id is not None:
+                self.guarded(lambda: self.vault().delete_shop_alias(shop_id, sub_id) or {"deleted": sub_id})
+                return
+        self.respond(404, {"error": "Page not found."})
+
+
+def _read_bounded(path, limit, label):
+    if not path.is_file():
+        raise DocumentError(f"{label} not found: {path.name}")
+    size = path.stat().st_size
+    if size > limit:
+        raise DocumentError(f"{label} exceeds the {limit // (1024 * 1024) or 1} MB size limit.")
+    return path.read_bytes()
+
+
+def _write_atomic(dest, data):
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    partial = dest.with_name(f".{dest.name}.{uuid.uuid4().hex[:8]}.partial")
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, dest)
+    finally:
+        if partial.exists():
+            partial.unlink()
+
+
+def _cli_verify(argv):
+    parser = argparse.ArgumentParser(prog="python -m stockproof verify",
+                                     description="Verify a sealed StockProof JSON export or .zip evidence bundle against the local vault.")
+    parser.add_argument("export_file", type=Path, help="Path to the exported StockProof JSON or .zip bundle file.")
+    parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+    try:
+        is_zip = args.export_file.suffix.lower() == ".zip"
+        limit = MAX_REQUEST if is_zip else MAX_VERIFY
+        raw = _read_bounded(args.export_file, limit, "Evidence bundle" if is_zip else "Evidence file")
+        args.database.parent.mkdir(parents=True, exist_ok=True)
+        vault = Vault(args.database)
+        if is_zip:
+            result = vault.verify_bundle(raw)
+        else:
+            export = json.loads(raw.decode("utf-8"))
+            result = vault.verify(export)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, DocumentError, sqlite3.Error) as exc:
+        err = {"error": str(exc)}
+        print(json.dumps(err, indent=2) if args.as_json else f"Verification error: {exc}")
+        return 1
+    if args.as_json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Verdict: {result['verdict']}")
+        print(f"Case {result['case_id']} / Version {result['version']} / Seal {result['seal']}")
+    if result["registered"]:
+        return 0
+    return 2 if result["intact"] else 1
+
+
+def _cli_reconcile(argv):
+    parser = argparse.ArgumentParser(
+        prog="python -m stockproof reconcile",
+        description="Run offline StockProof reconciliation from files, optionally sealing into the vault and exporting a ZIP bundle or CSV schedule.",
+    )
+    parser.add_argument("--catalog", type=Path, required=True, help="Path to the UTF-8 catalog CSV.")
+    parser.add_argument("--start", required=True, help="Opening calendar date (YYYY-MM-DD or DD/MM/YYYY).")
+    parser.add_argument("--end", required=True, help="Cutoff calendar date (YYYY-MM-DD or DD/MM/YYYY).")
+    parser.add_argument("--file", action="append", required=True, dest="files",
+                        help="Input file as 'kind:path' (opening|invoice|sale|return) or plain path for auto-detection.")
+    parser.add_argument("--overrides", type=Path, default=None,
+                        help="Optional JSON file mapping row_id to {sku, note} manual SKU review decisions.")
+    parser.add_argument("--gstr2b", type=Path, default=None,
+                        help="Optional GSTR-2B purchase register (CSV or XLSX) to cross-check uploaded purchase invoices.")
+    parser.add_argument("--attested", action="store_true", help="Attest that inputs cover all stock movement in the period.")
+    parser.add_argument("--save-title", default=None, help="Seal and save the reconciled report under this case title.")
+    parser.add_argument("--out-bundle", type=Path, default=None,
+                        help="Write a verifiable ZIP evidence bundle (requires --save-title).")
+    parser.add_argument("--out-csv", type=Path, default=None,
+                        help="Write a formula-safe stock schedule CSV to this path.")
+    parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+    try:
+        if args.out_bundle and not args.save_title:
+            raise DocumentError("--out-bundle requires --save-title so the exported bundle carries a sealed version.")
+        if not 1 <= len(args.files) <= MAX_FILES:
+            raise DocumentError(f"Provide 1 to {MAX_FILES} source files.")
+        overrides = {}
+        if args.overrides:
+            loaded = json.loads(_read_bounded(args.overrides, MAX_VERIFY, "Overrides file").decode("utf-8-sig"))
+            if not isinstance(loaded, dict) or len(loaded) > 250:
+                raise DocumentError("--overrides must be a JSON object with up to 250 manual SKU matches.")
+            overrides = loaded
+        catalog_text = _read_bounded(args.catalog, 256 * 1024, "Catalog CSV").decode("utf-8-sig")
+        uploads = []
+        total_bytes = 0
+        for spec in args.files:
+            prefix, sep, rest = spec.partition(":")
+            if sep and prefix.lower() in {"opening", "invoice", "sale", "return"}:
+                kind, path = prefix.lower(), Path(rest)
+                raw = _read_bounded(path, MAX_FILE_BYTES, f"Source file {path.name}")
+            else:
+                path = Path(spec)
+                raw = _read_bounded(path, MAX_FILE_BYTES, f"Source file {path.name}")
+                detected = detect_document_kind(path.name, raw, allow_ocr=True)
+                if not detected["kind"]:
+                    raise DocumentError(f"Could not detect document kind for {path.name}. Prefix with kind:path.")
+                kind = detected["kind"]
+            total_bytes += len(raw)
+            if total_bytes > MAX_TOTAL:
+                raise DocumentError("Keep combined source files within 18 MB.")
+            check_upload(path.name, kind, raw)
+            uploads.append((path.name, kind, raw))
+        gstr2b_input = None
+        if args.gstr2b:
+            g_raw = _read_bounded(args.gstr2b, MAX_FILE_BYTES, f"GSTR-2B file {args.gstr2b.name}")
+            validate_gstr2b_upload(args.gstr2b.name, g_raw)
+            total_bytes += len(g_raw)
+            if total_bytes > MAX_TOTAL:
+                raise DocumentError("Keep combined source files within 18 MB.")
+            gstr2b_input = (args.gstr2b.name, g_raw)
+        report = reconcile(uploads, catalog_text, args.start, args.end, bool(args.attested), overrides, gstr2b=gstr2b_input)
+        output = report
+        bundle_written = None
+        csv_written = None
+        if args.save_title:
+            args.database.parent.mkdir(parents=True, exist_ok=True)
+            vault = Vault(args.database)
+            reconcile_args = {
+                "start": args.start, "end": args.end, "catalog": catalog_text,
+                "coverage_attested": bool(args.attested), "overrides": overrides,
+                "gstr2b": gstr2b_input,
+            }
+            saved, _ = vault.save(args.save_title, uploads, reconcile_args, report)
+            output = saved
+            if args.out_bundle:
+                _, zip_bytes = vault.export_case_bundle(saved["seal"]["case_id"], saved["seal"]["version"])
+                _write_atomic(args.out_bundle, zip_bytes)
+                bundle_written = str(args.out_bundle)
+        if args.out_csv:
+            csv_text = format_stock_schedule_csv(output, args.save_title or "", output.get("seal"))
+            _write_atomic(args.out_csv, csv_text.encode("utf-8"))
+            csv_written = str(args.out_csv)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError, DocumentError, sqlite3.Error) as exc:
+        err = {"error": str(exc)}
+        print(json.dumps(err, indent=2) if args.as_json else f"Reconciliation error: {exc}")
+        return 1
+
+    if args.as_json:
+        payload = {
+            **output,
+            **({"bundle_path": bundle_written} if bundle_written else {}),
+            **({"csv_path": csv_written} if csv_written else {}),
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"Status: {output['status']} / {output['counted_rows']} counted rows ({output['start']} to {output['end']})")
+        for item in output["stock"]:
+            bal = item["balance"] if item["balance"] is not None else f"{item['net']} net"
+            print(f"- {item['sku']} ({item['name']}): {bal} {item['base_unit']}")
+        if "seal" in output:
+            print(f"Sealed v{output['seal']['version']} / {output['seal']['seal']}")
+        if bundle_written:
+            print(f"Bundle written: {bundle_written}")
+        if csv_written:
+            print(f"CSV written: {csv_written}")
+    return 0 if output["status"] == "reconciled" else 2
+
+
+def _cli_audit(argv):
+    parser = argparse.ArgumentParser(prog="python -m stockproof audit",
+                                     description="Verify audit chain, sealed version chains and blob hashes in a vault.")
+    parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+    if not args.database.is_file():
+        msg = f"Vault file not found: {args.database}"
+        print(json.dumps({"ok": False, "error": msg}, indent=2) if args.as_json else msg)
+        return 1
+    try:
+        report = Vault(args.database).integrity_check()
+    except sqlite3.Error as exc:
+        msg = f"Vault could not be read: {exc}"
+        print(json.dumps({"ok": False, "error": msg}, indent=2) if args.as_json else msg)
+        return 1
+    if args.as_json:
+        print(json.dumps(report, indent=2))
+    else:
+        status = "OK" if report["ok"] else "FAILED"
+        print(
+            f"Vault audit: {status} / {report['cases']} cases, {report['versions_checked']} versions, "
+            f"{report['blobs_checked']} blobs, {report['audit_entries']} audit entries"
+        )
+        for problem in report["problems"]:
+            print(f"- {problem}")
+    return 0 if report["ok"] else 1
+
+
+def _cli_backup(argv):
+    parser = argparse.ArgumentParser(
+        prog="python -m stockproof backup",
+        description="Write a transactionally consistent, integrity-verified SQLite backup of the local vault.",
+    )
+    parser.add_argument("destination", type=Path, help="Output path for the .sqlite3 backup file.")
+    parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+    if not args.database.is_file():
+        msg = f"Vault file not found: {args.database}"
+        print(json.dumps({"ok": False, "error": msg}, indent=2) if args.as_json else msg)
+        return 1
+    try:
+        info = Vault(args.database).backup_to_file(args.destination)
+    except (OSError, DocumentError, sqlite3.Error) as exc:
+        msg = f"Backup failed: {exc}"
+        print(json.dumps({"ok": False, "error": msg}, indent=2) if args.as_json else msg)
+        return 1
+    if args.as_json:
+        print(json.dumps(info, indent=2))
+    else:
+        print(
+            f"Vault backup written: {info['destination']} ({info['size']} bytes / SHA-256 {info['sha256']}) / "
+            f"{info['cases']} cases, {info['versions_checked']} versions verified"
+        )
+    return 0
+
+
+def main(argv=None):
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list[:1] == ["verify"]:
+        raise SystemExit(_cli_verify(args_list[1:]))
+    if args_list[:1] == ["reconcile"]:
+        raise SystemExit(_cli_reconcile(args_list[1:]))
+    if args_list[:1] == ["audit"]:
+        raise SystemExit(_cli_audit(args_list[1:]))
+    if args_list[:1] == ["backup"]:
+        raise SystemExit(_cli_backup(args_list[1:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8780)
+    parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3",
+                        help="SQLite file for saved cases. It stays on this device.")
+    args = parser.parse_args(args_list)
+    args.database.parent.mkdir(parents=True, exist_ok=True)
+    with StockProofServer(("127.0.0.1", args.port), Handler) as server:
+        server.vault = Vault(args.database)
+        print(f"StockProof is running at http://127.0.0.1:{server.server_port}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            return
+
+
+if __name__ == "__main__":
+    main()

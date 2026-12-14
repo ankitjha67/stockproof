@@ -1,0 +1,324 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home - Shop Overview — StockProof</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0E1A',
+        'on-background': '#FFFFFF',
+        'surface': '#161B2E',
+        'on-surface': '#FFFFFF',
+        'surface-elevated': '#1D233A',
+        'on-surface-elevated': '#FFFFFF',
+        'on-surface-muted': '#A7AABB',
+        'on-surface-subtle': '#5A5E6D',
+        'primary': '#FFFFFF',
+        'on-primary': '#0A0E1A',
+        'accent': '#42A5F5',
+        'on-accent': '#0A0E1A',
+        'gradient-start': '#1A237E',
+        'gradient-end': '#0D47A1',
+        'on-gradient': '#FFFFFF',
+        'success': '#66BB6A',
+        'on-success': '#0A0E1A',
+        'warning': '#FFA726',
+        'on-warning': '#0A0E1A',
+        'danger': '#EF5350',
+        'on-danger': '#0A0E1A',
+        'outline': '#262D42',
+      },
+      borderRadius: {
+        'inner': '8px',
+        'button': '12px',
+        'card': '16px',
+        'pill': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'inline': '12px',
+        'md': '16px',
+        'card': '20px',
+        'section': '24px',
+        'lg': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['42px', { lineHeight: '48px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-prefix': ['24px', { lineHeight: '28px', fontWeight: '600' }],
+        'display-title': ['28px', { lineHeight: '34px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-caps': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],
+        'label-xs': ['10px', { lineHeight: '12px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'press': '200ms',
+        'state-change': '200ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] bg-background text-on-background flex flex-col max-w-[390px] mx-auto relative pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Full-bleed Gradient Header -->
+    <header class="bg-gradient-to-br from-gradient-start to-gradient-end px-md pt-lg pb-section">
+      <div class="flex flex-col items-start gap-sm">
+        <span id="shop-name" data-design-text-token="body-md" class="text-body-md font-medium uppercase tracking-wider text-on-gradient/80">
+          Verma General Store
+        </span>
+        <div class="flex items-baseline gap-xs tabular-nums">
+          <span data-design-text-token="display-prefix" class="font-display text-display-prefix text-on-gradient">₹</span>
+          <span id="shop-sum" data-design-text-token="display-hero" class="font-display text-display-hero text-on-gradient">2,50,000</span>
+        </div>
+        <button data-component-id="button-glass-pill" data-component-type="button" data-component-variant="secondary" type="button" class="mt-xs min-h-[44px] px-md py-sm rounded-pill bg-on-surface/[0.12] text-on-gradient font-label text-body-sm flex items-center gap-sm transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.18]">
+          <span id="shop-policy" data-design-text-token="body-sm" class="tabular-nums">Policy PIB-2026-VGS-001</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 px-md pt-md flex flex-col gap-section">
+
+      <!-- Shop Switcher Dot Indicator -->
+      <div class="flex items-center justify-center gap-xs" role="tablist" aria-label="Shop switcher">
+        <button type="button" data-shop-index="0" aria-label="Verma General Store" aria-selected="true" class="shop-dot min-w-[24px] min-h-[44px] flex items-center justify-center">
+          <span class="dot-pill w-4 h-1.5 rounded-full bg-on-surface transition-colors duration-state-change ease-state-change"></span>
+        </button>
+        <button type="button" data-shop-index="1" aria-label="Verma Hardware &amp; Paints" aria-selected="false" class="shop-dot min-w-[24px] min-h-[44px] flex items-center justify-center">
+          <span class="dot-pill w-1.5 h-1.5 rounded-full bg-on-surface/30 transition-colors duration-state-change ease-state-change"></span>
+        </button>
+        <button type="button" data-shop-index="2" aria-label="Verma Kirana Annex" aria-selected="false" class="shop-dot min-w-[24px] min-h-[44px] flex items-center justify-center">
+          <span class="dot-pill w-1.5 h-1.5 rounded-full bg-on-surface/30 transition-colors duration-state-change ease-state-change"></span>
+        </button>
+      </div>
+
+      <!-- 4 Circular Quick Actions -->
+      <section aria-label="Quick actions" class="grid grid-cols-4 gap-inline">
+        <div class="flex flex-col items-center gap-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Add document" class="w-[56px] h-[56px] rounded-full bg-on-surface/[0.08] text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.14]">
+            <i data-lucide="plus" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+          <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted text-center">Add doc</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Reconcile" class="w-[56px] h-[56px] rounded-full bg-on-surface/[0.08] text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.14]">
+            <i data-lucide="arrow-left-right" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+          <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted text-center">Reconcile</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Cover check" class="w-[56px] h-[56px] rounded-full bg-on-surface/[0.08] text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.14]">
+            <i data-lucide="shield" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+          <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted text-center">Cover check</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-sm">
+          <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="More options" class="w-[56px] h-[56px] rounded-full bg-on-surface/[0.08] text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.14]">
+            <i data-lucide="ellipsis" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+          <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted text-center">More</span>
+        </div>
+      </section>
+
+      <!-- Recent Document Uploads -->
+      <section class="flex flex-col gap-inline">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Recent documents</h2>
+          <a href="#all-docs" data-design-text-token="body-md" class="text-body-md text-accent font-medium min-h-[44px] inline-flex items-center">See all</a>
+        </div>
+
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-on-surface/[0.06] rounded-card overflow-hidden">
+          <ul class="divide-y divide-on-surface/[0.04]">
+            <!-- Row 1: Invoice (Blue) -->
+            <li class="flex items-center justify-between gap-inline px-card py-md min-h-[68px]">
+              <div class="flex items-center gap-inline min-w-0">
+                <div class="w-9 h-9 rounded-inner bg-accent/[0.16] text-accent flex items-center justify-center shrink-0">
+                  <i data-lucide="file-text" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-lg" class="text-body-lg text-on-surface truncate">dist_inv_nov_w47.pdf</p>
+                  <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">22 Nov 2026</p>
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-xs shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">W47</span>
+                <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">412 KB</span>
+              </div>
+            </li>
+
+            <!-- Row 2: Sale (Green) -->
+            <li class="flex items-center justify-between gap-inline px-card py-md min-h-[68px]">
+              <div class="flex items-center gap-inline min-w-0">
+                <div class="w-9 h-9 rounded-inner bg-success/[0.16] text-success flex items-center justify-center shrink-0">
+                  <i data-lucide="trending-up" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-lg" class="text-body-lg text-on-surface truncate">pos_sales_w47.csv</p>
+                  <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">21 Nov 2026</p>
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-xs shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">W47</span>
+                <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">128 rows</span>
+              </div>
+            </li>
+
+            <!-- Row 3: Return (Gray) -->
+            <li class="flex items-center justify-between gap-inline px-card py-md min-h-[68px]">
+              <div class="flex items-center gap-inline min-w-0">
+                <div class="w-9 h-9 rounded-inner bg-on-surface/[0.08] text-on-surface-muted flex items-center justify-center shrink-0">
+                  <i data-lucide="rotate-ccw" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-lg" class="text-body-lg text-on-surface truncate">credit_note_094.pdf</p>
+                  <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">11 Nov 2026</p>
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-xs shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">W45</span>
+                <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">196 KB</span>
+              </div>
+            </li>
+
+            <!-- Row 4: Opening (Amber) -->
+            <li class="flex items-center justify-between gap-inline px-card py-md min-h-[68px]">
+              <div class="flex items-center gap-inline min-w-0">
+                <div class="w-9 h-9 rounded-inner bg-warning/[0.16] text-warning flex items-center justify-center shrink-0">
+                  <i data-lucide="package" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-lg" class="text-body-lg text-on-surface truncate">opening_count_nov.csv</p>
+                  <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">1 Nov 2026</p>
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-xs shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">W44</span>
+                <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">34 rows</span>
+              </div>
+            </li>
+          </ul>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom 5-Tab Frosted Glass Navigation -->
+    <nav data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-background/85 backdrop-blur-md border-t border-on-surface/[0.06] px-sm py-sm z-20">
+      <div role="tablist" class="grid grid-cols-5 items-center">
+        <button role="tab" id="tab-home" aria-selected="true" tabindex="0" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-accent transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="home" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Home</span>
+        </button>
+        <button role="tab" id="tab-ledger" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="layers" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Ledger</span>
+        </button>
+        <button role="tab" id="tab-reconcile" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="arrow-left-right" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Reconcile</span>
+        </button>
+        <button role="tab" id="tab-cover" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="shield" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Cover</span>
+        </button>
+        <button role="tab" id="tab-vault" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="lock" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Vault</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+  <script>
+    (function() {
+      const shops = [
+        { name: 'Verma General Store', sum: '2,50,000', policy: 'Policy PIB-2026-VGS-001' },
+        { name: 'Verma Hardware & Paints', sum: '4,20,000', policy: 'Policy PIB-2026-VHP-004' },
+        { name: 'Verma Kirana Annex', sum: '1,50,000', policy: 'Policy PIB-2026-VKA-009' },
+      ];
+      const nameEl = document.getElementById('shop-name');
+      const sumEl = document.getElementById('shop-sum');
+      const policyEl = document.getElementById('shop-policy');
+      const dotBtns = document.querySelectorAll('.shop-dot');
+      dotBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-shop-index'));
+          const shop = shops[idx];
+          if (!shop) return;
+          if (nameEl) nameEl.textContent = shop.name;
+          if (sumEl) sumEl.textContent = shop.sum;
+          if (policyEl) policyEl.textContent = shop.policy;
+          dotBtns.forEach((b, i) => {
+            b.setAttribute('aria-selected', i === idx ? 'true' : 'false');
+            const pill = b.querySelector('.dot-pill');
+            if (pill) {
+              pill.className = i === idx
+                ? 'dot-pill w-4 h-1.5 rounded-full bg-on-surface transition-colors duration-state-change ease-state-change'
+                : 'dot-pill w-1.5 h-1.5 rounded-full bg-on-surface/30 transition-colors duration-state-change ease-state-change';
+            }
+          });
+        });
+      });
+
+      const go = (path) => { window.location.href = path; };
+      const policyBtn = document.querySelector('[data-component-id="button-glass-pill"]');
+      if (policyBtn) policyBtn.addEventListener('click', () => go('../cover-check/CoverCheck.html'));
+      const addBtn = document.querySelector('button[aria-label="Add document"]');
+      if (addBtn) addBtn.addEventListener('click', () => go('../add-document/AddDocument.html'));
+      const recBtn = document.querySelector('button[aria-label="Reconcile"]');
+      if (recBtn) recBtn.addEventListener('click', () => go('../stock-position/StockPosition.html'));
+      const covBtn = document.querySelector('button[aria-label="Cover check"]');
+      if (covBtn) covBtn.addEventListener('click', () => go('../cover-check/CoverCheck.html'));
+      const tabRoutes = {
+        'tab-home': '../home-overview/HomeOverview.html',
+        'tab-ledger': '../stock-position/StockPosition.html',
+        'tab-reconcile': '../stock-position/StockPosition.html',
+        'tab-cover': '../cover-check/CoverCheck.html',
+        'tab-vault': '../vault-cases/VaultCases.html',
+      };
+      Object.entries(tabRoutes).forEach(([id, path]) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', () => go(path));
+      });
+    })();
+  </script>
+
+
+</body></html>

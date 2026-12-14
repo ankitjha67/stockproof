@@ -1,0 +1,6 @@
+scikit-learn>=1.6,<2
+pypdf>=5,<8
+pypdfium2>=4,<6
+Pillow>=11,<14
+rapidocr==3.10.1
+onnxruntime>=1.19,<2

@@ -1,0 +1,338 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vault - Saved Cases — StockProof</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0E1A',
+        'on-background': '#FFFFFF',
+        'surface': '#161B2E',
+        'on-surface': '#FFFFFF',
+        'surface-elevated': '#1D233A',
+        'on-surface-elevated': '#FFFFFF',
+        'on-surface-muted': '#A7AABB',
+        'on-surface-subtle': '#5A5E6D',
+        'primary': '#FFFFFF',
+        'on-primary': '#0A0E1A',
+        'accent': '#42A5F5',
+        'on-accent': '#0A0E1A',
+        'gradient-start': '#1A237E',
+        'gradient-end': '#0D47A1',
+        'on-gradient': '#FFFFFF',
+        'success': '#66BB6A',
+        'on-success': '#0A0E1A',
+        'warning': '#FFA726',
+        'on-warning': '#0A0E1A',
+        'danger': '#EF5350',
+        'on-danger': '#0A0E1A',
+        'outline': '#262D42',
+      },
+      borderRadius: {
+        'inner': '8px',
+        'button': '12px',
+        'card': '16px',
+        'pill': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'inline': '12px',
+        'md': '16px',
+        'card': '20px',
+        'section': '24px',
+        'lg': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['42px', { lineHeight: '48px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-prefix': ['24px', { lineHeight: '28px', fontWeight: '600' }],
+        'display-title': ['28px', { lineHeight: '34px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-caps': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],
+        'label-xs': ['10px', { lineHeight: '12px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'press': '200ms',
+        'state-change': '200ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] bg-background text-on-background flex flex-col max-w-[390px] mx-auto relative pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="px-md pt-lg pb-md flex flex-col gap-xs">
+      <h1 data-design-text-token="display-title" class="font-headline text-display-title text-on-surface">Vault</h1>
+      <p data-design-text-token="body-md" class="text-body-md text-on-surface-muted">Sealed claim packs &amp; audit chain</p>
+    </header>
+
+    <main class="flex-1 px-md flex flex-col gap-section">
+
+      <!-- Sealed Cases List -->
+      <section aria-label="Sealed cases" class="flex flex-col gap-inline">
+
+        <!-- Case 1: Active Expanded with Version Timeline -->
+        <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="case-card bg-surface border border-on-surface/[0.06] rounded-card p-card flex flex-col gap-md cursor-pointer">
+          <div class="flex flex-col gap-sm">
+            <div class="flex items-start justify-between gap-inline">
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Nov 2026 Fire Claim Pack</h2>
+              <div class="flex items-center gap-sm shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">v3</span>
+                <i data-lucide="check-circle-2" class="w-5 h-5 text-success" stroke-width="1.5" aria-label="Audit chain intact"></i>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-inline">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:9f4e2a1c...84d0</span>
+              <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">22 Nov 2026</span>
+            </div>
+          </div>
+
+          <!-- Version History Vertical Timeline -->
+          <div class="case-timeline border-t border-on-surface/[0.06] pt-md">
+            <p data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted mb-inline">Version history</p>
+            <ol class="relative border-l border-on-surface/[0.14] ml-sm pl-md flex flex-col gap-md">
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-accent"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md font-semibold text-on-surface tabular-nums">v3 · Latest seal</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">22 Nov 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:9f4e2a1c...84d0</p>
+              </li>
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-on-surface/40"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md text-on-surface tabular-nums">v2 · Added W45 sales</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">12 Nov 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:3c71b08a...2e19</p>
+              </li>
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-on-surface/40"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md text-on-surface tabular-nums">v1 · Opening baseline</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">1 Nov 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:1a04d9e2...7b61</p>
+              </li>
+            </ol>
+          </div>
+        </article>
+
+        <!-- Case 2: Intact -->
+        <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="case-card bg-surface border border-on-surface/[0.06] rounded-card p-card flex flex-col gap-md transition-transform duration-press ease-press active:scale-[0.98] hover:bg-surface-elevated cursor-pointer">
+          <div class="flex flex-col gap-sm">
+            <div class="flex items-start justify-between gap-inline">
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Oct 2026 Monthly Audit</h2>
+              <div class="flex items-center gap-sm shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">v1</span>
+                <i data-lucide="check-circle-2" class="w-5 h-5 text-success" stroke-width="1.5" aria-label="Audit chain intact"></i>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-inline">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:4b18c7d2...19a3</span>
+              <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">31 Oct 2026</span>
+            </div>
+          </div>
+
+          <div class="case-timeline hidden border-t border-on-surface/[0.06] pt-md">
+            <p data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted mb-inline">Version history</p>
+            <ol class="relative border-l border-on-surface/[0.14] ml-sm pl-md flex flex-col gap-md">
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-accent"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md font-semibold text-on-surface tabular-nums">v1 · Monthly close</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">31 Oct 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:4b18c7d2...19a3</p>
+              </li>
+            </ol>
+          </div>
+        </article>
+
+        <!-- Case 3: Broken Chain -->
+        <article data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="case-card bg-surface border border-on-surface/[0.06] rounded-card p-card flex flex-col gap-md transition-transform duration-press ease-press active:scale-[0.98] hover:bg-surface-elevated cursor-pointer">
+          <div class="flex flex-col gap-sm">
+            <div class="flex items-start justify-between gap-inline">
+              <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Q3 Stock Reconciliation</h2>
+              <div class="flex items-center gap-sm shrink-0">
+                <span data-design-text-token="label-caps" class="px-sm py-xs rounded-pill bg-on-surface/[0.08] text-on-surface font-label text-label-caps uppercase tabular-nums">v2</span>
+                <i data-lucide="alert-triangle" class="w-5 h-5 text-danger" stroke-width="1.5" aria-label="Audit chain broken"></i>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-inline">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:7d02e9f4...c31b</span>
+              <span data-design-text-token="body-sm" class="text-body-sm text-danger tabular-nums">Chain mismatch</span>
+            </div>
+          </div>
+
+          <div class="case-timeline hidden border-t border-on-surface/[0.06] pt-md">
+            <p data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted mb-inline">Version history</p>
+            <ol class="relative border-l border-on-surface/[0.14] ml-sm pl-md flex flex-col gap-md">
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-danger"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md font-semibold text-danger tabular-nums">v2 · Hash mismatch</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">30 Sep 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:7d02e9f4...c31b</p>
+              </li>
+              <li class="relative">
+                <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-on-surface/40"></span>
+                <div class="flex items-center justify-between gap-inline">
+                  <span data-design-text-token="body-md" class="text-body-md text-on-surface tabular-nums">v1 · Q3 opening</span>
+                  <span data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">1 Jul 2026</span>
+                </div>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">sha256:5e90a12d...04f8</p>
+              </li>
+            </ol>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- Verify Export Section -->
+      <section aria-label="Verify an export">
+        <article class="bg-transparent border border-on-surface/[0.12] rounded-card p-card flex flex-col gap-md">
+          <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Verify an export</h2>
+          <button id="verify-pick-btn" type="button" class="min-h-[44px] w-full px-md rounded-button bg-surface border border-on-surface/[0.08] text-on-surface font-body text-body-md flex items-center justify-center gap-sm transition-transform duration-press ease-press active:scale-[0.98] hover:bg-surface-elevated">
+            <i data-lucide="file-check" class="w-5 h-5 text-on-surface-muted" stroke-width="1.5" aria-hidden="true"></i>
+            <span data-design-text-token="body-md">Select claim pack (.zip)</span>
+          </button>
+          <div id="verify-result" class="px-md py-inline rounded-button bg-success/[0.12] border border-success/40 flex items-center gap-inline">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-success shrink-0" stroke-width="1.5" aria-hidden="true"></i>
+            <div class="min-w-0">
+              <p id="verify-title" data-design-text-token="body-md" class="text-body-md font-medium text-success">Signature valid · Chain intact</p>
+              <p id="verify-meta" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">claim_pack_v3.zip · Verified 22 Nov 2026</p>
+            </div>
+          </div>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Bottom 5-Tab Frosted Glass Navigation -->
+    <nav data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-background/85 backdrop-blur-md border-t border-on-surface/[0.06] px-sm py-sm z-20">
+      <div role="tablist" class="grid grid-cols-5 items-center">
+        <button role="tab" id="tab-home" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="home" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Home</span>
+        </button>
+        <button role="tab" id="tab-ledger" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="layers" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Ledger</span>
+        </button>
+        <button role="tab" id="tab-reconcile" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="arrow-left-right" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Reconcile</span>
+        </button>
+        <button role="tab" id="tab-cover" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="shield" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Cover</span>
+        </button>
+        <button role="tab" id="tab-vault" aria-selected="true" tabindex="0" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-accent transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="lock" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Vault</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+  <script>
+    (function() {
+      document.querySelectorAll('.case-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const timeline = card.querySelector('.case-timeline');
+          if (timeline) timeline.classList.toggle('hidden');
+        });
+      });
+
+      const verifyStates = [
+        {
+          box: 'px-md py-inline rounded-button bg-success/[0.12] border border-success/40 flex items-center gap-inline',
+          titleClass: 'text-body-md font-medium text-success',
+          title: 'Signature valid · Chain intact',
+          meta: 'claim_pack_v3.zip · Verified 22 Nov 2026',
+        },
+        {
+          box: 'px-md py-inline rounded-button bg-warning/[0.12] border border-warning/40 flex items-center gap-inline',
+          titleClass: 'text-body-md font-medium text-warning',
+          title: 'Partial export · Missing W46 seal',
+          meta: 'claim_pack_w45.zip · Checked 22 Nov 2026',
+        },
+        {
+          box: 'px-md py-inline rounded-button bg-danger/[0.12] border border-danger/40 flex items-center gap-inline',
+          titleClass: 'text-body-md font-medium text-danger',
+          title: 'Hash mismatch · File tampered',
+          meta: 'q3_reconcile_v2.zip · Failed 22 Nov 2026',
+        },
+      ];
+      let verifyIdx = 0;
+      const verifyBtn = document.getElementById('verify-pick-btn');
+      const verifyBox = document.getElementById('verify-result');
+      const verifyTitle = document.getElementById('verify-title');
+      const verifyMeta = document.getElementById('verify-meta');
+      if (verifyBtn && verifyBox && verifyTitle && verifyMeta) {
+        verifyBtn.addEventListener('click', () => {
+          verifyIdx = (verifyIdx + 1) % verifyStates.length;
+          const s = verifyStates[verifyIdx];
+          verifyBox.className = s.box;
+          verifyTitle.className = s.titleClass;
+          verifyTitle.textContent = s.title;
+          verifyMeta.textContent = s.meta;
+        });
+      }
+
+      const go = (path) => { window.location.href = path; };
+      const tabRoutes = {
+        'tab-home': '../home-overview/HomeOverview.html',
+        'tab-ledger': '../stock-position/StockPosition.html',
+        'tab-reconcile': '../stock-position/StockPosition.html',
+        'tab-cover': '../cover-check/CoverCheck.html',
+        'tab-vault': '../vault-cases/VaultCases.html',
+      };
+      Object.entries(tabRoutes).forEach(([id, path]) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', () => go(path));
+      });
+    })();
+  </script>
+
+
+</body></html>

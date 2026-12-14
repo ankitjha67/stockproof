@@ -1,0 +1,12 @@
+Tax Invoice
+Invoice No: INV-GST01
+Supplier: Bharat FMCG Distributors
+Invoice Date: 11/11/2026
+
+S.No. | Description | Qty | Unit | Pack | Rate
+---------------------------------------------------------------
+1 | Cardamom Tee 250g | 5 | cartons | 12/ctn | Rs. 125
+2 | Mustard Oil 1 L | 12 | bottles | | INR 170.00
+---------------------------------------------------------------
+Page 1 of 1
+Notes: Synthetic Indian GST-style wholesale invoice.

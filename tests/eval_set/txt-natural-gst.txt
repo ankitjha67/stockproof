@@ -1,0 +1,9 @@
+Purchase Invoice
+Doc ID: INV-NAT02
+Issuer: Shakti Distributors
+Date: 14-11-2026
+
+Item Qty Unit
+1. Cardamom Tea 250 g 4 cartons pack of 12 Rs. 120
+2. Lemon Soap 100 g 3 boxes (6 packs) INR 40
+Total: 66 retail units

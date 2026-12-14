@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A0E1A">
+  <title>StockProof | Stock reconciliation</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/packet.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="shell bar-inner">
+      <a href="#top" class="brand">Stock<span>Proof</span></a>
+      <nav aria-label="Workspace"><a href="#documents">Documents</a><a href="#report">Reconciliation</a><a href="#vault">Saved cases</a><a href="#dashboard" id="nav-dashboard">Stock ledger</a></nav>
+      <span class="pill local">Local workspace</span>
+    </div>
+  </header>
+  <main class="shell" id="top">
+    <section class="hero" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow">Merchant insurance / Stock evidence</p>
+        <h1 id="page-title">Stock reconciliation</h1>
+        <p>Rebuild stock as of a selected date from purchase, sales and supplier return records.</p>
+      </div>
+      <div class="hero-actions"><button id="load-demo" type="button" class="demo-button">Load sample case</button><button id="new-case" type="button" class="quiet-light">New case</button></div>
+    </section>
+
+    <div id="notice" role="status" class="notice" hidden></div>
+    <div class="workspace">
+      <section class="panel inputs" id="documents" aria-labelledby="documents-title">
+        <div class="panel-title"><div><h2 id="documents-title">Case documents</h2><p id="case-label">Synthetic shop flood example</p></div><span id="file-count" class="pill">0 files</span></div>
+        <form id="reconcile-form">
+          <fieldset id="case-controls">
+            <label>Case title <input type="text" id="case-title" maxlength="120" required autocomplete="off"></label>
+            <div id="file-dropzone" class="dropzone">
+              <label for="add-files" class="add-label">Add documents</label>
+              <input type="file" id="add-files" multiple accept=".csv,.txt,.pdf,.png,.jpg,.jpeg" aria-describedby="formats">
+              <p class="small" id="formats">Drop CSV, TXT, PDF, PNG or JPEG files here, or browse (up to 8 files).</p>
+            </div>
+            <ul id="files" class="file-list" aria-label="Selected case documents"></ul>
+            <div class="date-grid">
+              <label>Opening date <input type="date" id="start" required></label>
+              <label>Cutoff date <input type="date" id="end" required></label>
+            </div>
+            <label class="checkbox"><input type="checkbox" id="coverage"> My sources cover all stock movement in this period.</label>
+            <details class="catalog">
+              <summary>Product catalog</summary>
+              <label for="catalog">Catalog CSV</label>
+              <textarea id="catalog" rows="7" spellcheck="false" aria-describedby="catalog-hint"></textarea>
+              <p id="catalog-hint" class="small">Use sku, name, base_unit, aliases. Separate aliases with |.</p>
+              <div class="source-actions" style="margin-top:8px;">
+                <input type="file" id="import-catalog-file" accept=".csv,.txt" aria-label="Import catalog CSV file" hidden>
+                <button id="import-catalog-btn" type="button" class="secondary">Import catalog CSV</button>
+                <button id="export-catalog-btn" type="button" class="secondary">Download catalog CSV</button>
+              </div>
+            </details>
+            <details class="gstr2b-panel" id="gstr2b-panel">
+              <summary>GSTR-2B purchase register (optional)</summary>
+              <label for="gstr2b-file">Upload GSTR-2B CSV or XLSX</label>
+              <input type="file" id="gstr2b-file" accept=".csv,.xlsx" aria-describedby="gstr2b-hint">
+              <p id="gstr2b-hint" class="small">Cross-checks supplier invoices in GSTR-2B against uploaded purchase bills for this period. Never modifies stock quantities.</p>
+              <div class="source-actions" style="margin-top:8px;">
+                <span id="gstr2b-status" class="small">No GSTR-2B register attached.</span>
+                <button id="clear-gstr2b" type="button" class="text-button" hidden>Clear GSTR-2B</button>
+              </div>
+            </details>
+            <button id="run" type="submit" class="primary">Reconcile stock</button>
+          </fieldset>
+        </form>
+      </section>
+
+      <div class="right-column">
+        <section class="panel report" id="report" aria-labelledby="report-title">
+          <div class="panel-title">
+            <div><h2 id="report-title" tabindex="-1">Reconciliation</h2><p id="report-date">Select a period and reconcile your documents.</p><p id="seal-line" class="small seal-line" hidden></p></div>
+            <div class="report-actions">
+              <button id="save-case" type="button" class="secondary" disabled>Save sealed version</button>
+              <button id="download" type="button" class="secondary" disabled>Export evidence</button>
+              <button id="export-csv" type="button" class="secondary" disabled>Export CSV</button>
+              <button id="export-lines-csv" type="button" class="secondary" disabled>Evidence lines CSV</button>
+              <button id="print-packet" type="button" class="secondary" disabled>Print-ready packet</button>
+            </div>
+          </div>
+          <div id="report-body"><p class="empty">Add source documents or load the sample case.</p></div>
+        </section>
+        <section class="panel evidence" id="evidence" aria-labelledby="evidence-title">
+          <div class="panel-title"><div><h2 id="evidence-title">Quantity evidence</h2><p id="evidence-caption">Select a product to inspect the calculation.</p></div></div>
+          <div id="evidence-body"><p class="empty">Source lines appear here after reconciliation.</p></div>
+        </section>
+      </div>
+    </div>
+    <section class="panel vault" id="vault" aria-labelledby="vault-title">
+      <div class="panel-title"><div><h2 id="vault-title">Saved cases</h2><p>Sealed report versions kept in the vault on this device.</p></div><div class="report-actions"><span id="vault-health" class="pill">Checking vault</span><a id="backup-vault" href="/api/vault/backup" download class="secondary" style="text-decoration:none;display:inline-flex;align-items:center;">Backup vault (.sqlite3)</a><span id="case-count" class="pill">0 cases</span></div></div>
+      <div id="case-filter-bar" hidden style="margin:10px 0 6px;max-width:340px;">
+        <label for="case-search" class="small">Filter saved cases</label>
+        <input type="search" id="case-search" placeholder="Search by title, status or seal..." autocomplete="off">
+      </div>
+      <ul id="cases" class="case-list" aria-label="Saved cases"></ul>
+      <div id="history" class="history" hidden></div>
+      <div class="verify">
+        <label for="verify-file">Check an exported evidence file</label>
+        <input type="file" id="verify-file" accept=".json,application/json,.zip,application/zip" aria-describedby="verify-hint">
+        <p id="verify-hint" class="small">Recomputes the seal of a StockProof JSON export or .zip evidence bundle (including originals) and looks it up in this vault.</p>
+        <p id="verify-result" role="status" class="verify-result" hidden></p>
+        <div class="source-actions" style="margin-top:8px;">
+          <button id="import-verified-bundle" type="button" class="secondary" hidden>Open verified bundle in workspace</button>
+        </div>
+      </div>
+    </section>
+    <section class="panel dashboard" id="dashboard" aria-labelledby="dashboard-title">
+      <div class="panel-title"><div><h2 id="dashboard-title">Stock ledger</h2><p>Register shops, upload weekly documents, and track stock position over time.</p></div></div>
+      <div id="dashboard-root"></div>
+    </section>
+    <footer><span>StockProof / Paytm Build for India AI Hackathon</span><span>Evidence for review. Stock quantities do not determine claim coverage.</span></footer>
+  </main>
+  <dialog id="source-dialog" aria-labelledby="source-title">
+    <div class="panel-title">
+      <div><h2 id="source-title">Original source</h2><p id="source-reference"></p></div>
+      <form method="dialog"><button type="submit" class="secondary" autofocus>Close</button></form>
+    </div>
+    <div id="source-dialog-body"></div>
+    <button id="source-download" type="button" class="secondary">Download original</button>
+  </dialog>
+</body>
+</html>

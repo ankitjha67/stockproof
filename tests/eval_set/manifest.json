@@ -1,0 +1,312 @@
+{
+  "schema": 1,
+  "catalog": "tests/eval_set/catalog.csv",
+  "start": "2026-11-01",
+  "end": "2026-11-20",
+  "cases": [
+    {
+      "id": "csv_clean_invoice",
+      "format": "csv",
+      "file": "tests/eval_set/csv-clean-invoice.csv",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 120},
+        {"sku": "SOAP-100", "contribution": 1200}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "csv_hindi_sales",
+      "format": "csv",
+      "file": "tests/eval_set/csv-hindi-sales.csv",
+      "kind": "sale",
+      "expected_detected_kind": "sale",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -14},
+        {"sku": "OIL-1L", "contribution": -5}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "csv_missing_factor_adverse",
+      "format": "csv",
+      "file": "tests/eval_set/csv-missing-factor.csv",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "csv_credit_note_adverse",
+      "format": "csv",
+      "file": "tests/eval_set/csv-credit-note.csv",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "csv_size_guard_adverse",
+      "format": "csv",
+      "file": "tests/eval_set/csv-size-trap.csv",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "csv_billing_pos_aliases",
+      "format": "csv",
+      "file": "tests/eval_set/csv-billing-pos-sales.csv",
+      "kind": "sale",
+      "expected_detected_kind": "sale",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -8},
+        {"sku": "OIL-1L", "contribution": -4}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "csv_tally_purchase_aliases",
+      "format": "csv",
+      "file": "tests/eval_set/csv-tally-purchase.csv",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 48},
+        {"sku": "SOAP-100", "contribution": 48}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "csv_devanagari_numerals",
+      "format": "csv",
+      "file": "tests/eval_set/csv-devanagari-numerals.csv",
+      "kind": "sale",
+      "expected_detected_kind": "sale",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -12},
+        {"sku": "OIL-1L", "contribution": -5}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_ai_invoice",
+      "format": "txt",
+      "file": "tests/eval_set/txt-ai-invoice.txt",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 120},
+        {"sku": "OIL-1L", "contribution": 15}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_physical_return",
+      "format": "txt",
+      "file": "tests/eval_set/txt-physical-return.txt",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -24}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_credit_note_adverse",
+      "format": "txt",
+      "file": "tests/eval_set/txt-credit-note.txt",
+      "kind": "return",
+      "expected_detected_kind": null,
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "txt_gst_numbered_invoice",
+      "format": "txt",
+      "file": "tests/eval_set/txt-gst-invoice.txt",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 60},
+        {"sku": "OIL-1L", "contribution": 12}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_natural_pack_of_invoice",
+      "format": "txt",
+      "file": "tests/eval_set/txt-natural-gst.txt",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 48},
+        {"sku": "SOAP-100", "contribution": 18}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_fmcg_abbrev_devanagari",
+      "format": "txt",
+      "file": "tests/eval_set/txt-fmcg-abbrev-invoice.txt",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 36},
+        {"sku": "OIL-1L", "contribution": 12},
+        {"sku": "BROOM-01", "contribution": 10}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "txt_gst_hsn_invoice",
+      "format": "txt",
+      "file": "tests/eval_set/txt-gst-hsn-invoice.txt",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 60},
+        {"sku": "OIL-1L", "contribution": 15}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "pdf_text_invoice",
+      "format": "pdf_text",
+      "file": "stockproof/fixtures/supplier-invoice.pdf",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 120},
+        {"sku": "SOAP-100", "contribution": 30}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "pdf_scan_return",
+      "format": "pdf_scan",
+      "file": "tests/eval_set/scanned-return.pdf",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -24}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "pdf_multipage_mixed",
+      "format": "pdf_scan",
+      "file": "tests/eval_set/multipage-mixed-invoice.pdf",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 120},
+        {"sku": "SOAP-100", "contribution": 30},
+        {"sku": "OIL-1L", "contribution": 24}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "image_png_return",
+      "format": "image",
+      "file": "stockproof/fixtures/supplier-return.png",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -24}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "image_jpg_invoice",
+      "format": "image",
+      "file": "tests/eval_set/invoice-photo.jpg",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "OIL-1L", "contribution": 24},
+        {"sku": "TEA-250", "contribution": 36}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "image_png_unreadable_adverse",
+      "format": "image",
+      "file": "tests/eval_set/blurry-slip.png",
+      "kind": "invoice",
+      "expected_detected_kind": null,
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "image_einvoice_qr_matched",
+      "format": "image",
+      "file": "tests/eval_set/einvoice-qr-invoice.png",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": 48},
+        {"sku": "OIL-1L", "contribution": 10}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "image_einvoice_qr_tampered_adverse",
+      "format": "image",
+      "file": "tests/eval_set/einvoice-qr-tampered.png",
+      "kind": "invoice",
+      "expected_detected_kind": "invoice",
+      "adverse": true,
+      "expected_accepted": [],
+      "expected_held_min": 1
+    },
+    {
+      "id": "image_lowcontrast_return",
+      "format": "image",
+      "file": "tests/eval_set/lowcontrast-return.png",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -24}
+      ],
+      "expected_held_min": 0
+    },
+    {
+      "id": "image_noisy_jpeg_return",
+      "format": "image",
+      "file": "tests/eval_set/compressed-return.jpg",
+      "kind": "return",
+      "expected_detected_kind": "return",
+      "adverse": false,
+      "expected_accepted": [
+        {"sku": "TEA-250", "contribution": -24}
+      ],
+      "expected_held_min": 0
+    }
+  ]
+}

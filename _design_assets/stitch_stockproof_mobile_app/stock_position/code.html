@@ -1,0 +1,276 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Position — StockProof</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0E1A',
+        'on-background': '#FFFFFF',
+        'surface': '#161B2E',
+        'on-surface': '#FFFFFF',
+        'surface-elevated': '#1D233A',
+        'on-surface-elevated': '#FFFFFF',
+        'on-surface-muted': '#A7AABB',
+        'on-surface-subtle': '#5A5E6D',
+        'primary': '#FFFFFF',
+        'on-primary': '#0A0E1A',
+        'accent': '#42A5F5',
+        'on-accent': '#0A0E1A',
+        'gradient-start': '#1A237E',
+        'gradient-end': '#0D47A1',
+        'on-gradient': '#FFFFFF',
+        'success': '#66BB6A',
+        'on-success': '#0A0E1A',
+        'warning': '#FFA726',
+        'on-warning': '#0A0E1A',
+        'danger': '#EF5350',
+        'on-danger': '#0A0E1A',
+        'outline': '#262D42',
+      },
+      borderRadius: {
+        'inner': '8px',
+        'button': '12px',
+        'card': '16px',
+        'pill': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'inline': '12px',
+        'md': '16px',
+        'card': '20px',
+        'section': '24px',
+        'lg': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['42px', { lineHeight: '48px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-prefix': ['24px', { lineHeight: '28px', fontWeight: '600' }],
+        'display-title': ['28px', { lineHeight: '34px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-caps': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],
+        'label-xs': ['10px', { lineHeight: '12px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'press': '200ms',
+        'state-change': '200ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] bg-background text-on-background flex flex-col max-w-[390px] mx-auto px-md pb-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Navigation Header -->
+    <header class="pt-md flex flex-col items-center">
+      <div class="w-full grid grid-cols-3 items-center">
+        <div class="flex justify-start">
+          <button data-component-id="button-icon-back" data-component-type="button" data-component-variant="icon" type="button" aria-label="Go back" class="w-[44px] h-[44px] -ml-sm rounded-full bg-transparent text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.08]">
+            <i data-lucide="arrow-left" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+        </div>
+        <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface text-center">Position</h1>
+        <div></div>
+      </div>
+
+      <!-- Date Range Selector -->
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="mt-md min-h-[44px] px-md py-sm rounded-pill bg-surface border border-on-surface/[0.06] text-on-surface font-body text-body-md flex items-center gap-sm transition-transform duration-press ease-press active:scale-[0.98] hover:bg-surface-elevated">
+        <i data-lucide="calendar" class="w-4 h-4 text-on-surface-muted" stroke-width="1.5" aria-hidden="true"></i>
+        <span data-design-text-token="body-md" class="tabular-nums">1 Nov - 22 Nov 2026</span>
+      </button>
+    </header>
+
+    <main class="mt-section flex flex-col gap-section">
+
+      <!-- 3-Cell Status Summary Card -->
+      <section aria-label="Position summary">
+        <div class="bg-surface border border-on-surface/[0.06] rounded-card grid grid-cols-3 divide-x divide-on-surface/[0.06]">
+          <div class="p-md flex flex-col items-start justify-between gap-sm">
+            <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Status</span>
+            <span data-component-id="badge-warning" data-component-type="badge" data-component-variant="warning" role="status" class="inline-flex items-center px-sm py-xs rounded-pill bg-warning/[0.16] text-warning font-label text-label-caps uppercase">
+              <span data-design-text-token="label-caps">Provisional</span>
+            </span>
+          </div>
+          <div class="p-md flex flex-col items-start justify-between gap-sm">
+            <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Documents</span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">7</span>
+          </div>
+          <div class="p-md flex flex-col items-start justify-between gap-sm">
+            <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Counted rows</span>
+            <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tabular-nums">34</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Gap Calendar -->
+      <section aria-label="Weekly documentation coverage" class="flex flex-col gap-inline">
+        <div class="flex items-center gap-inline overflow-x-auto pb-xs">
+          <div class="w-[64px] min-h-[44px] shrink-0 rounded-button bg-accent/[0.18] border border-accent flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">W44</span>
+          </div>
+          <div class="w-[64px] min-h-[44px] shrink-0 rounded-button bg-accent/[0.18] border border-accent flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">W45</span>
+          </div>
+          <div class="w-[64px] min-h-[44px] shrink-0 rounded-button bg-warning/[0.08] border border-dashed border-warning flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-warning tabular-nums">W46</span>
+          </div>
+          <div class="w-[64px] min-h-[44px] shrink-0 rounded-button bg-accent/[0.18] border border-accent flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface tabular-nums">W47</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stock Position Table -->
+      <section aria-label="Stock ledger table">
+        <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-surface border border-on-surface/[0.06] rounded-card overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-on-surface/[0.06]">
+                <th scope="col" class="px-inline py-inline text-left font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">SKU</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-left font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Name</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Opening</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Purchased</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Sold</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Returns</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Balance</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="tabular-nums">
+              <tr class="h-[48px] bg-surface">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-101</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Fortune Sunflower Oil 1L</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">90</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">120</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">68</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">0</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface">142</td>
+              </tr>
+              <tr class="h-[48px] bg-on-surface/[0.02]">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-104</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Tata Salt Iodized 1kg</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">40</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">24</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">78</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">0</td>
+                <td class="px-inline text-right font-title text-title-md text-danger">-14</td>
+              </tr>
+              <tr class="h-[48px] bg-surface">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-109</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Aashirvaad Atta 5kg</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">35</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">50</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">41</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">2</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface">42</td>
+              </tr>
+              <tr class="h-[48px] bg-on-surface/[0.02]">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-112</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">India Gate Basmati 5kg</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">28</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">30</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">22</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">0</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface">36</td>
+              </tr>
+              <tr class="h-[48px] bg-surface">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-118</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Amul Pure Ghee 1L Tin</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">18</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">12</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">15</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted">1</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface">14</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Items Needing Review -->
+      <section aria-label="Items needing review" class="flex flex-col gap-inline">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Items needing review</h2>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-warning/[0.08] border border-warning rounded-card p-card">
+          <header class="mb-xs">
+            <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold text-on-surface">Tata Salt Iodized 1kg</h3>
+          </header>
+          <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted">
+            Negative closing balance (-14 units). Missing distributor purchase invoice for W46.
+          </p>
+        </article>
+
+        <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-warning/[0.08] border border-warning rounded-card p-card">
+          <header class="mb-xs">
+            <h3 data-design-text-token="body-md" class="font-title text-body-md font-semibold text-on-surface">Aashirvaad Atta 5kg</h3>
+          </header>
+          <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted">
+            2 return units lack matching credit note reference.
+          </p>
+        </article>
+      </section>
+
+    </main>
+  </div>
+  <script>
+    (function() {
+      const backBtn = document.querySelector('[data-component-id="button-icon-back"]');
+      if (backBtn) {
+        backBtn.addEventListener('click', () => {
+          if (window.history.length > 1) window.history.back();
+          else window.location.href = '../home-overview/HomeOverview.html';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cover Check — StockProof</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0E1A',
+        'on-background': '#FFFFFF',
+        'surface': '#161B2E',
+        'on-surface': '#FFFFFF',
+        'surface-elevated': '#1D233A',
+        'on-surface-elevated': '#FFFFFF',
+        'on-surface-muted': '#A7AABB',
+        'on-surface-subtle': '#5A5E6D',
+        'primary': '#FFFFFF',
+        'on-primary': '#0A0E1A',
+        'accent': '#42A5F5',
+        'on-accent': '#0A0E1A',
+        'gradient-start': '#1A237E',
+        'gradient-end': '#0D47A1',
+        'on-gradient': '#FFFFFF',
+        'success': '#66BB6A',
+        'on-success': '#0A0E1A',
+        'warning': '#FFA726',
+        'on-warning': '#0A0E1A',
+        'danger': '#EF5350',
+        'on-danger': '#0A0E1A',
+        'outline': '#262D42',
+      },
+      borderRadius: {
+        'inner': '8px',
+        'button': '12px',
+        'card': '16px',
+        'pill': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'inline': '12px',
+        'md': '16px',
+        'card': '20px',
+        'section': '24px',
+        'lg': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['42px', { lineHeight: '48px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-prefix': ['24px', { lineHeight: '28px', fontWeight: '600' }],
+        'display-title': ['28px', { lineHeight: '34px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-caps': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],
+        'label-xs': ['10px', { lineHeight: '12px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'press': '200ms',
+        'state-change': '200ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] bg-background text-on-background flex flex-col max-w-[390px] mx-auto relative pb-[88px]" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Gradient Header with Shield Watermark -->
+    <header class="relative overflow-hidden bg-gradient-to-br from-gradient-start to-gradient-end px-md pt-lg pb-section">
+      <div class="pointer-events-none absolute -right-4 -top-2 opacity-[0.03]" aria-hidden="true">
+        <i data-lucide="shield" class="w-48 h-48 text-on-gradient" stroke-width="1"></i>
+      </div>
+
+      <div class="relative z-10 flex flex-col items-start gap-sm">
+        <span data-design-text-token="body-md" class="text-body-md uppercase tracking-wider text-on-gradient/80">
+          Cover check
+        </span>
+        <div class="flex items-baseline gap-xs tabular-nums">
+          <span data-design-text-token="display-prefix" class="font-display text-display-prefix text-on-gradient">₹</span>
+          <span data-design-text-token="display-hero" class="font-display text-display-hero text-on-gradient">2,50,000</span>
+        </div>
+
+        <!-- Insured vs Stock Value Horizontal Bar (Underinsured) -->
+        <div class="w-full mt-sm flex flex-col gap-sm">
+          <div class="w-full h-2 rounded-full bg-on-surface/[0.14] overflow-hidden relative flex">
+            <div class="h-full bg-accent rounded-l-full" style="width: 80%;"></div>
+            <div class="h-full bg-danger border-l border-dashed border-on-surface/70 rounded-r-full" style="width: 20%;"></div>
+          </div>
+          <div class="flex items-center justify-between text-body-sm text-on-gradient/80 tabular-nums">
+            <span data-design-text-token="body-sm">Est. stock ₹3,12,400</span>
+            <span data-design-text-token="body-sm">Gap ₹62,400</span>
+          </div>
+        </div>
+
+        <!-- Adequacy Badge -->
+        <div class="mt-sm">
+          <span data-component-id="badge-error" data-component-type="badge" data-component-variant="error" role="status" class="inline-flex items-center gap-sm min-h-[44px] px-card rounded-pill bg-danger text-on-danger font-title text-body-md font-semibold">
+            <i data-lucide="alert-triangle" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+            <span data-design-text-token="title-md">Underinsured</span>
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 px-md pt-section flex flex-col gap-section">
+
+      <!-- Policy Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-on-surface/[0.06] rounded-card p-card flex flex-col gap-inline">
+        <div class="flex items-center justify-between gap-inline">
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface-muted">Policy number</span>
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface font-medium tabular-nums">PIB-2026-VGS-001</span>
+        </div>
+        <div class="flex items-center justify-between gap-inline">
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface-muted">Insurer</span>
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface font-medium">HDFC ERGO General</span>
+        </div>
+        <div class="flex items-center justify-between gap-inline">
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface-muted">Next renewal</span>
+          <span data-design-text-token="body-md" class="text-body-md text-on-surface font-medium tabular-nums">14 Mar 2027</span>
+        </div>
+      </article>
+
+      <!-- Stock Valuation Table -->
+      <section aria-label="Stock valuation" class="flex flex-col gap-inline">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Stock valuation</h2>
+        <div data-component-id="table-standard" data-component-type="table" data-component-variant="standard" class="bg-surface border border-on-surface/[0.06] rounded-card overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-on-surface/[0.06]">
+                <th scope="col" class="px-inline py-inline text-left font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">SKU</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-left font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Name</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Cost/unit</span>
+                </th>
+                <th scope="col" class="px-inline py-inline text-right font-label text-label-caps uppercase text-on-surface-muted whitespace-nowrap">
+                  <span data-design-text-token="label-caps">Value</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="tabular-nums">
+              <tr class="h-[48px] bg-surface">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-101</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Fortune Sunflower Oil 1L</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted whitespace-nowrap">₹135</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface whitespace-nowrap">₹32,400</td>
+              </tr>
+              <tr class="h-[48px] bg-on-surface/[0.02]">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-109</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Aashirvaad Atta 5kg</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted whitespace-nowrap">₹245</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface whitespace-nowrap">₹22,050</td>
+              </tr>
+              <tr class="h-[48px] bg-surface">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-112</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">India Gate Basmati 5kg</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted whitespace-nowrap">₹560</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface whitespace-nowrap">₹39,200</td>
+              </tr>
+              <tr class="h-[48px] bg-on-surface/[0.02]">
+                <td class="px-inline text-body-sm text-on-surface-muted whitespace-nowrap">VGS-118</td>
+                <td class="px-inline text-body-md text-on-surface max-w-[120px] truncate">Amul Pure Ghee 1L Tin</td>
+                <td class="px-inline text-right text-body-md text-on-surface-muted whitespace-nowrap">₹610</td>
+                <td class="px-inline text-right font-title text-title-md text-on-surface whitespace-nowrap">₹24,400</td>
+              </tr>
+            </tbody>
+            <tfoot class="tabular-nums">
+              <tr class="h-[48px] border-t border-on-surface/[0.06] bg-surface">
+                <td colspan="3" class="px-inline font-title text-title-md text-on-surface">Total estimated stock</td>
+                <td class="px-inline text-right font-title text-title-md text-danger whitespace-nowrap">₹3,12,400</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </section>
+
+      <!-- Weeks Without Documentation -->
+      <section aria-label="Weeks without documentation" class="flex flex-col gap-inline">
+        <h2 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Weeks without documentation</h2>
+        <div class="flex items-center gap-inline overflow-x-auto pb-xs">
+          <div class="w-[64px] min-h-[44px] shrink-0 rounded-button bg-warning/[0.08] border border-dashed border-warning flex items-center justify-center">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-warning tabular-nums">W46</span>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom 5-Tab Frosted Glass Navigation -->
+    <nav data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" aria-label="Primary navigation" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[390px] bg-background/85 backdrop-blur-md border-t border-on-surface/[0.06] px-sm py-sm z-20">
+      <div role="tablist" class="grid grid-cols-5 items-center">
+        <button role="tab" id="tab-home" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="home" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Home</span>
+        </button>
+        <button role="tab" id="tab-ledger" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="layers" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Ledger</span>
+        </button>
+        <button role="tab" id="tab-reconcile" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="arrow-left-right" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Reconcile</span>
+        </button>
+        <button role="tab" id="tab-cover" aria-selected="true" tabindex="0" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-accent transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="shield" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Cover</span>
+        </button>
+        <button role="tab" id="tab-vault" aria-selected="false" tabindex="-1" class="min-h-[44px] flex flex-col items-center justify-center gap-xs text-on-surface opacity-50 hover:opacity-80 transition-opacity duration-state-change ease-state-change">
+          <i data-lucide="lock" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+          <span data-design-text-token="label-xs" class="font-label text-label-xs">Vault</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+  <script>
+    (function() {
+      const go = (path) => { window.location.href = path; };
+      const tabRoutes = {
+        'tab-home': '../home-overview/HomeOverview.html',
+        'tab-ledger': '../stock-position/StockPosition.html',
+        'tab-reconcile': '../stock-position/StockPosition.html',
+        'tab-cover': '../cover-check/CoverCheck.html',
+        'tab-vault': '../vault-cases/VaultCases.html',
+      };
+      Object.entries(tabRoutes).forEach(([id, path]) => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('click', () => go(path));
+      });
+    })();
+  </script>
+
+
+</body></html>

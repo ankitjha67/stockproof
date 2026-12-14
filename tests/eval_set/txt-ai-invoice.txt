@@ -1,0 +1,11 @@
+Purchase Invoice
+Doc ID: INV-TXT01
+Issuer: Shakti Distributors
+Date: 08/11/2026
+
+Product | Qty | Unit | Units per pack | Unit cost
+---------------------------------------------------------
+Cardamom Tee 250g | 10 | cartons | 12 | 125
+Mustard Oil 1 L | 15 | bottles | | 170
+---------------------------------------------------------
+Notes: Synthetic text invoice for extraction evaluation.

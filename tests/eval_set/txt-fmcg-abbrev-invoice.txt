@@ -1,0 +1,10 @@
+Tax Invoice
+Invoice No: INV-FMCG-77
+Supplier: Shree Laxmi Distributors
+Invoice Date: ०९/११/२०२६
+
+Sr.No | Item | Qty | Unit | Pack | Rate
+1 | Cardamom Tea 250 g | ३ | ctns | १२/ctn | ₹१२५
+2 | Mustard Oil 1 L | २ | bx | ६/box | Rs. 170
+3 | Small Coconut Broom | १० | nos | | Rs. 55
+Total: Rs. 6540

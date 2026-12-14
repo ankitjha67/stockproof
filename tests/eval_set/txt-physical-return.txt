@@ -1,0 +1,8 @@
+Supplier Return
+Document ID: RET-TXT02
+Issuer: Shakti Distributors
+Date: 12-11-2026
+
+Item                     Qty    Unit       Units per pack
+Cardamom Tea 250 g         2    cartons    12
+Notes: Physical goods returned to van.

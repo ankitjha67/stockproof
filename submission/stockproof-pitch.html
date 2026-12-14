@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StockProof | One-page proposal</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font: 10pt/1.34 'Segoe UI', sans-serif; color: #172b40; max-width: 186mm; margin: 0 auto; }
+    header { background: #14263a; color: white; border-radius: 10px; padding: 3.6mm 6mm; }
+    h1, h2, p { margin: 0; }
+    header .eyebrow { color: #f1d59c; font-size: 8.5pt; font-weight: 700; letter-spacing: .055em; }
+    h1 { margin-top: 0.6mm; font-size: 27pt; line-height: 1.08; letter-spacing: -.055em; }
+    header p { margin-top: 1.6mm; }
+    .team { padding: 2.8mm 0; border-bottom: 1px solid #dce3e7; font-size: 9.5pt; }
+    section { margin-top: 2.3mm; break-inside: avoid; }
+    h2 { font-size: 10.5pt; margin-bottom: .55mm; color: #214e71; }
+    section p { font-size: 9.3pt; }
+    .pilot { padding: 2.7mm 3mm; border-radius: 6px; background: #edf3f6; }
+    footer { margin-top: 3mm; padding-top: 1.8mm; border-top: 1px solid #dce3e7; font-size: 8.3pt; }
+    a { color: #214e71; }
+    @media screen { body { padding: 10mm 12mm; max-width: 210mm; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">PAYTM BUILD FOR INDIA AI HACKATHON / GURUGRAM EDITION / ONE-PAGE IDEA PROPOSAL</div>
+    <h1>StockProof</h1>
+    <p>Claim-ready stock evidence for small insured shops, with every quantity traced to its source.</p>
+  </header>
+  <section>
+    <h2>1. Team and theme</h2>
+    <p><strong>Team</strong> StockProof / <span id="team-members">[Add the registered team members]</span><br><strong>Theme</strong> Insurance / Insurance for the merchant's business</p>
+  </section>
+  <section>
+    <h2>2. Customer and problem</h2>
+    <p>The customer is an insured kirana or small packaged-goods shop. After a flood or fire, the surveyor asks what stock was in the shop on the loss date. Today the owner, or a hired accountant, rebuilds that figure by hand from supplier invoices, sales records and return slips. Invoices list cartons, the sales register lists packs, item names differ between papers, and a credit note may not mean goods left the shop. The result is a spreadsheet total the surveyor cannot trace, followed by rounds of queries.</p>
+  </section>
+  <section>
+    <h2>3. The idea</h2>
+    <p>StockProof runs three stages on one local evidence engine: a weekly stock ledger with multi-file auto-dated uploads, remembered shorthand aliases and broker readiness overview, a cover check valuing supported stock at documented invoice cost with printable summaries, and a post-incident claim pack. AI does the central job: on-device OCR reads photos and scanned PDFs with pixel-aligned bounding-box highlights, content detection identifies document types and dates, and a matching model maps shop shorthand to catalog SKUs. Uncertain lines abstain for human review; arithmetic is fixed rules. On 21 labelled synthetic cases (billing/POS/Tally CSV, Hindi/Devanagari numerals, Indian GST HSN/SAC layouts, multi-page mixed PDF, PNG and JPEG), the harness records 100% row precision and 0 adverse false counts. In the demo, 120 tea packs bought, 36 sold and 24 returned yield 60 supported packs, sealed in a local vault and shared via an expiring surveyor review link or verifiable, re-importable ZIP bundle.</p>
+  </section>
+  <section>
+    <h2>4. Market and capture</h2>
+    <p>Target segment: insured small shops selling packaged goods. Paytm reports 1.64 crore merchant subscriptions including devices. If 5% are packaged-goods shops and 10% of those are insured with usable records, the first addressable cohort is about 82,000 subscriptions. Capturing 2% to 5% means 1,640 to 4,100 shops in 12 to 24 months. These ratios are planning assumptions to validate with partner data.</p>
+  </section>
+  <section>
+    <h2>5. Why Paytm</h2>
+    <p>Distribution: Paytm already reaches these shops through QR and Soundbox. Licence: Paytm Insurance Broking can sell shop cover and support claims. Data: with merchant consent, Paytm sales records can fill gaps in a shop's own registers. A standalone startup has none of the three.</p>
+  </section>
+  <section>
+    <h2>6. Regulatory and partner route</h2>
+    <p>Run through Paytm Insurance Broking under its IRDAI broking licence, with one insurer partner and its licensed surveyors. StockProof prepares evidence only; the insurer and surveyor own loss assessment, coverage and payout. Cover checks carry a non-advice broker-review notice. For DPDP Act alignment, the prototype already records purpose consent with atomic link revocation on withdrawal and optional PII excerpt masking. Open questions: whether merchant-facing cover-check wording needs broker-only gating, and which evidence format surveyors accept.</p>
+  </section>
+  <section class="pilot">
+    <h2>7. First pilot</h2>
+    <p>Over 45 days, prepare 30 matched historical claim files, masked, with StockProof and with the current manual method. Metric: median time to a surveyor-reviewable stock evidence pack. Target: <strong>at least 50%</strong> lower than manual, with every counted row traceable. Kill the idea if the target is missed or if an unsupported quantity is ever shown as established stock.</p>
+  </section>
+  <section>
+    <h2>8. What you need</h2>
+    <p>People: one engineer, one product and merchant operations lead, two part-time surveyors, an insurer claims owner and a privacy reviewer. Budget: up to ₹2 lakh for onboarding, labelling and evaluation. Data access: about 30 masked historical claim files and, later, consented merchant sales records. Partners: Paytm Insurance Broking and one general insurer.</p>
+  </section>
+  <footer><a href="https://www.sbigeneral.in/claim/commercial">SBI General claims checklist</a> / <a href="https://paytm.com/document/ir/financial-results/fy2026-27/Earnings-Presentation_Q2-FY-2027_INR_Paytm.pdf#page=18">Paytm Q2 FY27 merchant metrics</a> / <a href="https://paytm.com/document/ir/stock-exchange-submissions/fy2025-26/feb/Disclosure_Reg_30_LODR_10_Feb_2026.pdf#page=1">Paytm broking licence</a></footer>
+</body>
+</html>

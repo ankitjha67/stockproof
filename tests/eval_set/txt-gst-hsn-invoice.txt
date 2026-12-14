@@ -1,0 +1,8 @@
+TAX INVOICE
+Invoice No: INV-HSN-402
+Supplier: Bharat Wholesale GST Distributors
+Date: 14-Nov-2026
+S.No. | Particulars | HSN/SAC | Qty | UOM | Pack | Rate | GST | Amount
+1 | Cardamom Tea 250g | 090240 | 5 | cartons | 12/ctn | Rs. 125 | 5% | Rs. 7500
+2 | Mustard Oil 1L | 151491 | 15 | bottles | Rs. 170 | 5% | Rs. 2550
+Total: Rs. 10552.50

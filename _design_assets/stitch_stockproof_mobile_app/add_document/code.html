@@ -1,0 +1,231 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Add Document — StockProof</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'background': '#0A0E1A',
+        'on-background': '#FFFFFF',
+        'surface': '#161B2E',
+        'on-surface': '#FFFFFF',
+        'surface-elevated': '#1D233A',
+        'on-surface-elevated': '#FFFFFF',
+        'on-surface-muted': '#A7AABB',
+        'on-surface-subtle': '#5A5E6D',
+        'primary': '#FFFFFF',
+        'on-primary': '#0A0E1A',
+        'accent': '#42A5F5',
+        'on-accent': '#0A0E1A',
+        'gradient-start': '#1A237E',
+        'gradient-end': '#0D47A1',
+        'on-gradient': '#FFFFFF',
+        'success': '#66BB6A',
+        'on-success': '#0A0E1A',
+        'warning': '#FFA726',
+        'on-warning': '#0A0E1A',
+        'danger': '#EF5350',
+        'on-danger': '#0A0E1A',
+        'outline': '#262D42',
+      },
+      borderRadius: {
+        'inner': '8px',
+        'button': '12px',
+        'card': '16px',
+        'pill': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'inline': '12px',
+        'md': '16px',
+        'card': '20px',
+        'section': '24px',
+        'lg': '32px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-hero': ['42px', { lineHeight: '48px', letterSpacing: '-0.02em', fontWeight: '700' }],
+        'display-prefix': ['24px', { lineHeight: '28px', fontWeight: '600' }],
+        'display-title': ['28px', { lineHeight: '34px', letterSpacing: '-0.015em', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-caps': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],
+        'label-xs': ['10px', { lineHeight: '12px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'press': '200ms',
+        'state-change': '200ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'state-change': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'state-change': 'ease-out',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>document.addEventListener('DOMContentLoaded', () => lucide.createIcons());</script>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] bg-background text-on-background flex flex-col max-w-[390px] mx-auto px-md pb-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="pt-md flex flex-col gap-md">
+      <button data-component-id="button-icon-back" data-component-type="button" data-component-variant="icon" type="button" aria-label="Go back" class="w-[44px] h-[44px] -ml-sm rounded-full bg-transparent text-on-surface flex items-center justify-center transition-transform duration-press ease-press active:scale-[0.98] hover:bg-on-surface/[0.08]">
+        <i data-lucide="arrow-left" class="w-6 h-6" stroke-width="1.5" aria-hidden="true"></i>
+      </button>
+      <h1 data-design-text-token="display-title" class="font-headline text-display-title text-on-surface">Add document</h1>
+    </header>
+
+    <main class="mt-section flex-1 flex flex-col gap-inline">
+
+      <!-- Source Shop Card -->
+      <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-on-surface/[0.06] rounded-card p-card flex items-center justify-between gap-inline transition-transform duration-press ease-press active:scale-[0.98] hover:bg-surface-elevated cursor-pointer">
+        <div>
+          <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Verma General Store</p>
+          <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted">Selected shop</p>
+        </div>
+        <span data-design-text-token="body-sm" class="min-h-[44px] px-md rounded-pill bg-on-surface/[0.08] text-on-surface text-body-sm font-medium inline-flex items-center">
+          Change
+        </span>
+      </div>
+
+      <!-- Down-Arrow Divider -->
+      <div class="flex items-center justify-center py-xs" aria-hidden="true">
+        <div class="w-8 h-8 rounded-full bg-surface border border-on-surface/[0.06] flex items-center justify-center text-on-surface-muted">
+          <i data-lucide="arrow-down" class="w-4 h-4" stroke-width="1.5"></i>
+        </div>
+      </div>
+
+      <!-- Document Configuration Card -->
+      <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-on-surface/[0.06] rounded-card p-card flex flex-col gap-section">
+        <!-- Document Kind Selector -->
+        <div class="flex flex-col gap-inline">
+          <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Document kind</span>
+          <div id="kind-selector" class="grid grid-cols-4 gap-sm" role="radiogroup" aria-label="Document kind">
+            <button type="button" data-kind="invoice" aria-checked="true" role="radio" class="kind-chip min-h-[44px] rounded-pill bg-accent text-on-accent font-title text-body-sm font-semibold transition-colors duration-state-change ease-state-change">
+              Invoice
+            </button>
+            <button type="button" data-kind="sale" aria-checked="false" role="radio" class="kind-chip min-h-[44px] rounded-pill border border-on-surface/[0.14] text-on-surface text-body-sm font-medium transition-colors duration-state-change ease-state-change">
+              Sale
+            </button>
+            <button type="button" data-kind="opening" aria-checked="false" role="radio" class="kind-chip min-h-[44px] rounded-pill border border-on-surface/[0.14] text-on-surface text-body-sm font-medium transition-colors duration-state-change ease-state-change">
+              Opening
+            </button>
+            <button type="button" data-kind="return" aria-checked="false" role="radio" class="kind-chip min-h-[44px] rounded-pill border border-on-surface/[0.14] text-on-surface text-body-sm font-medium transition-colors duration-state-change ease-state-change">
+              Return
+            </button>
+          </div>
+        </div>
+
+        <!-- Date Picker Row -->
+        <div class="flex flex-col gap-sm">
+          <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Document date</span>
+          <button type="button" class="min-h-[44px] px-md rounded-button bg-background border border-on-surface/[0.08] flex items-center justify-between text-on-surface transition-transform duration-press ease-press active:scale-[0.98]">
+            <span data-design-text-token="title-md" class="font-title text-title-md tabular-nums">22 Nov 2026</span>
+            <i data-lucide="calendar" class="w-5 h-5 text-on-surface-muted" stroke-width="1.5" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <!-- File Drop Zone -->
+        <div class="flex flex-col gap-sm">
+          <span data-design-text-token="label-caps" class="font-label text-label-caps uppercase text-on-surface-muted">Source file</span>
+          <button id="drop-zone" type="button" class="min-h-[120px] w-full rounded-button border border-dashed border-on-surface/[0.2] bg-background/50 px-md py-card flex flex-col items-center justify-center gap-sm text-center transition-colors duration-state-change ease-state-change hover:border-accent">
+            <div id="drop-empty" class="flex flex-col items-center gap-sm">
+              <i data-lucide="upload-cloud" class="w-6 h-6 text-on-surface-muted" stroke-width="1.5" aria-hidden="true"></i>
+              <span data-design-text-token="body-md" class="text-body-md text-on-surface-muted">Choose file or drop here</span>
+            </div>
+            <div id="drop-selected" class="hidden w-full flex items-center justify-between gap-inline text-left">
+              <div class="flex items-center gap-inline min-w-0">
+                <div class="w-10 h-10 rounded-inner bg-accent/[0.16] text-accent flex items-center justify-center shrink-0">
+                  <i data-lucide="file-spreadsheet" class="w-5 h-5" stroke-width="1.5" aria-hidden="true"></i>
+                </div>
+                <div class="min-w-0">
+                  <p data-design-text-token="body-md" class="text-body-md font-medium text-on-surface truncate">dist_inv_nov_w47.csv</p>
+                  <p data-design-text-token="body-sm" class="text-body-sm text-on-surface-muted tabular-nums">142 KB</p>
+                </div>
+              </div>
+              <span data-design-text-token="body-sm" class="text-body-sm text-accent font-medium shrink-0">Replace</span>
+            </div>
+          </button>
+        </div>
+      </article>
+
+    </main>
+
+    <!-- Primary Upload Button -->
+    <footer class="mt-section pt-md">
+      <button id="upload-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-[56px] px-card rounded-card bg-primary text-on-primary font-title text-title-md flex items-center justify-center gap-sm transition-transform duration-press ease-press active:scale-[0.98] hover:opacity-90">
+        <span data-design-text-token="title-md">Upload document</span>
+      </button>
+    </footer>
+
+  </div>
+
+  <script>
+    document.querySelectorAll('.kind-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.kind-chip').forEach((c) => {
+          c.setAttribute('aria-checked', 'false');
+          c.className = 'kind-chip min-h-[44px] rounded-pill border border-on-surface/[0.14] text-on-surface text-body-sm font-medium transition-colors duration-state-change ease-state-change';
+        });
+        chip.setAttribute('aria-checked', 'true');
+        chip.className = 'kind-chip min-h-[44px] rounded-pill bg-accent text-on-accent font-title text-body-sm font-semibold transition-colors duration-state-change ease-state-change';
+      });
+    });
+
+    const dropZone = document.getElementById('drop-zone');
+    const dropEmpty = document.getElementById('drop-empty');
+    const dropSelected = document.getElementById('drop-selected');
+    dropZone.addEventListener('click', () => {
+      dropEmpty.classList.toggle('hidden');
+      dropSelected.classList.toggle('hidden');
+    });
+
+    const backBtn = document.querySelector('[data-component-id="button-icon-back"]');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        if (window.history.length > 1) window.history.back();
+        else window.location.href = '../home-overview/HomeOverview.html';
+      });
+    }
+
+    const uploadBtn = document.getElementById('upload-btn');
+    if (uploadBtn) {
+      uploadBtn.addEventListener('click', () => {
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = '<span data-design-text-token="title-md">Uploading...</span>';
+        setTimeout(() => { window.location.href = '../home-overview/HomeOverview.html'; }, 300);
+      });
+    }
+  </script>
+
+
+</body></html>

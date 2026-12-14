@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0A0E1A">
+  <title>StockProof | Surveyor review</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/packet.js" defer></script>
+  <script src="/surveyor.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <div class="shell bar-inner">
+      <a href="/" class="brand">Stock<span>Proof</span></a>
+      <span class="pill">Read-only surveyor view</span>
+      <span class="pill local">Sealed evidence</span>
+    </div>
+  </header>
+  <main class="shell" id="top">
+    <section class="hero" aria-labelledby="surveyor-title">
+      <div>
+        <p class="eyebrow">Surveyor evidence review / Read-only</p>
+        <h1 id="surveyor-title">Sealed stock packet</h1>
+        <p id="surveyor-subtitle">Loading sealed version and verifying registry record...</p>
+      </div>
+      <div class="hero-actions">
+        <a href="/" class="quiet-light" style="text-decoration:none;display:inline-flex;align-items:center;">Back to workspace</a>
+      </div>
+    </section>
+
+    <div id="surveyor-notice" role="status" class="notice" hidden></div>
+    <div id="surveyor-root"></div>
+
+    <dialog id="surveyor-source-dialog" aria-labelledby="surveyor-source-title">
+      <div class="panel-title">
+        <div>
+          <h2 id="surveyor-source-title">Original source</h2>
+          <p id="surveyor-source-reference" class="small"></p>
+        </div>
+        <form method="dialog"><button type="submit" class="secondary">Close</button></form>
+      </div>
+      <div id="surveyor-source-dialog-body"></div>
+      <div class="source-actions">
+        <button id="surveyor-source-download" type="button">Download original</button>
+      </div>
+    </dialog>
+
+    <footer>
+      <span>StockProof / Read-only surveyor review</span>
+      <span>Evidence for review. Stock quantities do not determine claim coverage or admissibility.</span>
+    </footer>
+  </main>
+</body>
+</html>

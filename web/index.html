@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f3f6f1">
+    <title>Countercheck · UPI payment triage</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#top" class="brand" aria-label="Countercheck home"><span class="brand-icon" aria-hidden="true">✓</span> Countercheck</a>
+        <nav aria-label="Workspace"><a href="#triage">Triage</a><a href="#cases">Case log <span id="nav-count">0</span></a></nav>
+        <div class="demo-badge"><span></span> Sandbox</div>
+      </div>
+    </header>
+    <main id="top" class="shell">
+      <section class="hero" aria-labelledby="page-heading">
+        <div class="hero-main">
+          <p class="eyebrow"><span class="eyebrow-line"></span> Merchant payment operations</p>
+          <h1 id="page-heading">Payment triage</h1>
+          <p>Understand what the customer reported and decide what to do with the evidence you have.</p>
+        </div>
+        <div class="store-card"><span class="store-mark" aria-hidden="true">SG</span><div><strong id="shop">Sharma General Store</strong><small id="ledger-date">Demo ledger · 19 Dec 2026</small></div></div>
+      </section>
+
+      <section class="workflow" id="triage" aria-label="Payment triage workspace">
+        <div class="column">
+          <section class="panel intake" aria-labelledby="intake-title">
+            <header class="panel-header"><div class="panel-icon" aria-hidden="true">≡</div><div><h2 id="intake-title">Customer report</h2><p>Describe what happened at the counter.</p></div></header>
+            <form id="triage-form">
+              <label for="report">What did the customer say?</label>
+              <textarea id="report" name="report" minlength="8" maxlength="600" rows="4" required placeholder="Customer paid ₹420 but the Soundbox did not announce it…" aria-describedby="report-hint"></textarea>
+              <div class="report-meta"><small id="report-hint">English, हिन्दी or Hinglish</small><small id="report-count">0 / 600</small></div>
+              <button class="primary" id="analyze" type="submit">Analyze payment <span aria-hidden="true">↗</span></button>
+            </form>
+            <div class="samples"><h3>Try a demo case</h3><div class="sample-list" id="samples"></div></div>
+          </section>
+          <details class="panel ledger" id="ledger">
+            <summary><span class="ledger-icon" aria-hidden="true">▤</span><strong>Merchant ledger</strong><small id="ledger-count"></small><span class="disclosure" aria-hidden="true">⌄</span></summary>
+            <div id="ledger-body"></div>
+          </details>
+        </div>
+
+        <section class="panel result" aria-labelledby="result-title">
+          <header class="panel-header"><div class="panel-icon" aria-hidden="true">⌁</div><div><h2 id="result-title">Triage result</h2><p>AI interpretation checked against the demo ledger.</p></div></header>
+          <div id="result" aria-live="polite"><p class="empty-result">Analyze a report to see the issue, ledger evidence and next step.</p></div>
+        </section>
+      </section>
+
+      <section class="panel case-panel" id="cases" aria-labelledby="cases-title">
+        <div class="section-title"><h2 id="cases-title">Case log</h2><small>Stored on this device</small></div>
+        <div id="case-log"><p class="empty">Saved case notes and queued reviews appear here.</p></div>
+      </section>
+      <footer><span>Countercheck · Paytm Build for India AI Hackathon prototype</span><span>Synthetic transactions and local review queue</span></footer>
+      <div role="status" class="toast" id="toast" hidden></div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Countercheck · One-page proposal</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font: 11pt/1.4 'Segoe UI', sans-serif; color: #192e23; max-width: 186mm; margin: 0 auto; }
+    header { background: #153b2c; color: #fff; border-radius: 12px; padding: 6mm; }
+    h1, h2, p { margin: 0; }
+    header .eyebrow { font-size: 9pt; font-weight: bold; color: #d4efdd; }
+    h1 { font-size: 35pt; line-height: 1.1; letter-spacing: -.045em; margin-top: 1mm; }
+    header p { margin-top: 2mm; }
+    .team { padding: 3mm 0; border-bottom: 1px solid #cddad1; font-size: 9.5pt; }
+    section { margin-top: 3mm; break-inside: avoid; }
+    h2 { font-size: 11pt; color: #18553d; margin-bottom: .7mm; }
+    section p { font-size: 10pt; }
+    .pilot { padding: 3mm; background: #eaf4ed; border-radius: 8px; }
+    footer { margin-top: 4mm; border-top: 1px solid #cddad1; padding-top: 2mm; font-size: 8.5pt; color: #385348; }
+    footer a { color: #184e3a; }
+    @media screen { body { padding: 12mm; max-width: 210mm; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">PAYTM BUILD FOR INDIA AI HACKATHON · GURUGRAM EDITION</div>
+    <h1>Countercheck</h1>
+    <p>Help cashiers resolve UPI uncertainty while the customer is still at the counter.</p>
+  </header>
+  <p class="team"><strong>Theme</strong> Payments · Win acceptance and engagement<br><strong>Team</strong> Countercheck · <span id="team-members">[Add the registered team members]</span></p>
+  <section>
+    <h2>Customer and problem</h2>
+    <p>Kiranas and quick-service cashiers check the Soundbox, search merchant history, and ask to see the customer’s phone when a UPI payment is unclear. A missing alert or two payments for the same amount can delay checkout and prompt an unnecessary retry.</p>
+  </section>
+  <section>
+    <h2>The idea</h2>
+    <p>Countercheck classifies what happened from a Hindi, Hinglish, or English report, retrieves matching merchant-ledger evidence, and gives the cashier a next action. The AI determines the workflow from the report, while an exact reference and a successful ledger entry are required for receipt confirmation.</p>
+  </section>
+  <section>
+    <h2>Market and capture</h2>
+    <p>Paytm reported 1.64 crore merchant subscriptions including devices as of September 2026. If 5% fit the target profile, the addressable base is about 8.2 lakh subscriptions. Target 8,200–24,600 activations over 12–24 months, assuming 1–3% adoption. Validate these assumptions with merchant cohort data.</p>
+  </section>
+  <section>
+    <h2>Why Paytm</h2>
+    <p>Paytm already offers transaction history and AI Soundbox. Countercheck would extend Paytm for Business with evidence and a handoff for exceptions that remain unresolved at the counter. Paytm can test this through existing merchant and support relationships.</p>
+  </section>
+  <section>
+    <h2>Regulatory and partner route</h2>
+    <p>Use approved, merchant-scoped, read-only access via Paytm’s acquiring entity and applicable PSP or bank. Keep disputes in existing channels. Confirm approvals, privacy notice, access, and retention before live use. The prototype uses synthetic data.</p>
+  </section>
+  <section class="pilot">
+    <h2>First pilot</h2>
+    <p>Over 45 days, randomize 120 merchants between the current workflow and Countercheck. Continue if the share of eligible reports with the correct next action within 60 seconds improves by at least <strong>20 percentage points</strong>. Pause on any false receipt confirmation.</p>
+  </section>
+  <section>
+    <h2>What we need</h2>
+    <p>Product, engineering, merchant ops and support reviewers. Request an approved test ledger feed, a privacy review, a merchant cohort, a partner integration owner, and up to ₹2 lakh in pilot budget.</p>
+  </section>
+  <footer><a href="https://paytm.com/document/ir/financial-results/fy2026-27/Earnings-Presentation_Q2-FY-2027_INR_Paytm.pdf#page=18">Paytm Q2 FY27 merchant KPIs</a> · <a href="https://paytm.com/document/ir/press-release/AI-SB.pdf#page=2">Paytm AI Soundbox</a> · <a href="https://www.npci.org.in/what-we-do/upi/faqs">NPCI UPI FAQs</a></footer>
+</body>
+</html>
