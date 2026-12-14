@@ -31,7 +31,7 @@
   </header>
   <section>
     <h2>1. Team and theme</h2>
-    <p><strong>Team</strong> StockProof / <span id="team-members">[Add the registered team members]</span><br><strong>Theme</strong> Insurance / Insurance for the merchant's business</p>
+    <p><strong>Team</strong> StockProof / <span id="team-members">Ankit Kumar</span><br><strong>Theme</strong> Insurance / Insurance for the merchant's business</p>
   </section>
   <section>
     <h2>2. Customer and problem</h2>
@@ -39,7 +39,7 @@
   </section>
   <section>
     <h2>3. The idea</h2>
-    <p>StockProof runs three stages on one local evidence engine: a weekly stock ledger with multi-file auto-dated uploads, remembered shorthand aliases and broker readiness overview, a cover check valuing supported stock at documented invoice cost with printable summaries, and a post-incident claim pack. AI does the central job: on-device OCR reads photos and scanned PDFs with pixel-aligned bounding-box highlights, content detection identifies document types and dates, and a matching model maps shop shorthand to catalog SKUs. Uncertain lines abstain for human review; arithmetic is fixed rules. On 21 labelled synthetic cases (billing/POS/Tally CSV, Hindi/Devanagari numerals, Indian GST HSN/SAC layouts, multi-page mixed PDF, PNG and JPEG), the harness records 100% row precision and 0 adverse false counts. In the demo, 120 tea packs bought, 36 sold and 24 returned yield 60 supported packs, sealed in a local vault and shared via an expiring surveyor review link or verifiable, re-importable ZIP bundle.</p>
+    <p>StockProof runs three stages on one local evidence engine: a weekly stock ledger with multi-file auto-dated batch uploads, remembered shorthand aliases and broker readiness overview; a cover check valuing supported stock at documented invoice cost with GSTR-2B purchase coverage cross-check and printable summaries; and a post-incident claim pack with sealed vault, version diff, hash-chained audit trail and surveyor review links. AI does the central job: two-pass on-device OCR (RapidOCR on ONNX Runtime) reads photos and scanned PDFs with pixel-aligned bounding-box highlights and content-addressed caching, GST e-invoice QR verification authenticates invoices, content detection identifies document types and dates, and a matching model maps shop shorthand to catalog SKUs with Devanagari numeral and Indian FMCG abbreviation support. Uncertain lines abstain for human review; arithmetic is fixed rules. On 25 labelled synthetic cases (billing/POS/Tally CSV, Hindi/Devanagari, GST HSN/SAC and e-invoice layouts, multi-page mixed PDF, PNG and JPEG), the harness records 100% precision, 100% recall and 0 adverse false counts. The prototype passes 153 automated tests covering unit, integration, security, stress and end-to-end browser flows.</p>
   </section>
   <section>
     <h2>4. Market and capture</h2>
@@ -51,7 +51,7 @@
   </section>
   <section>
     <h2>6. Regulatory and partner route</h2>
-    <p>Run through Paytm Insurance Broking under its IRDAI broking licence, with one insurer partner and its licensed surveyors. StockProof prepares evidence only; the insurer and surveyor own loss assessment, coverage and payout. Cover checks carry a non-advice broker-review notice. For DPDP Act alignment, the prototype already records purpose consent with atomic link revocation on withdrawal and optional PII excerpt masking. Open questions: whether merchant-facing cover-check wording needs broker-only gating, and which evidence format surveyors accept.</p>
+    <p>Run through Paytm Insurance Broking under its IRDAI broking licence, with one insurer partner and its licensed surveyors. StockProof prepares evidence only; the insurer and surveyor own loss assessment, coverage and payout. Cover checks carry a non-advice broker-review notice. For DPDP Act alignment, the prototype records purpose consent with atomic share revocation on withdrawal and masks GSTIN, IFSC, UPI VPA, PAN, Aadhaar, email and phone in shared excerpts. GST e-invoice QR verification authenticates invoices and GSTR-2B cross-checks flag unuploaded purchase invoices. Open questions: whether merchant-facing cover-check wording needs broker-only gating, and which evidence format surveyors accept.</p>
   </section>
   <section class="pilot">
     <h2>7. First pilot</h2>
@@ -61,6 +61,6 @@
     <h2>8. What you need</h2>
     <p>People: one engineer, one product and merchant operations lead, two part-time surveyors, an insurer claims owner and a privacy reviewer. Budget: up to ₹2 lakh for onboarding, labelling and evaluation. Data access: about 30 masked historical claim files and, later, consented merchant sales records. Partners: Paytm Insurance Broking and one general insurer.</p>
   </section>
-  <footer><a href="https://www.sbigeneral.in/claim/commercial">SBI General claims checklist</a> / <a href="https://paytm.com/document/ir/financial-results/fy2026-27/Earnings-Presentation_Q2-FY-2027_INR_Paytm.pdf#page=18">Paytm Q2 FY27 merchant metrics</a> / <a href="https://paytm.com/document/ir/stock-exchange-submissions/fy2025-26/feb/Disclosure_Reg_30_LODR_10_Feb_2026.pdf#page=1">Paytm broking licence</a></footer>
+  <footer><a href="https://github.com/ankitjha67/stockproof">GitHub</a> / <a href="https://www.sbigeneral.in/claim/commercial">SBI General claims checklist</a> / <a href="https://paytm.com/document/ir/financial-results/fy2026-27/Earnings-Presentation_Q2-FY-2027_INR_Paytm.pdf#page=18">Paytm Q2 FY27 merchant metrics</a> / <a href="https://paytm.com/document/ir/stock-exchange-submissions/fy2025-26/feb/Disclosure_Reg_30_LODR_10_Feb_2026.pdf#page=1">Paytm broking licence</a></footer>
 </body>
 </html>
