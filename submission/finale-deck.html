@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StockProof - Finale Presentation</title>
+  <style>
+    @page { size: 16in 9in; margin: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #e0e6ed; background: #0A0E1A; }
+    .slide { width: 100vw; height: 100vh; padding: 48px 64px; display: flex; flex-direction: column; justify-content: center; page-break-after: always; position: relative; overflow: hidden; }
+    .slide::before { content: ''; position: absolute; top: 0; right: 0; width: 40%; height: 100%; background: radial-gradient(ellipse at top right, rgba(66,165,245,0.08) 0%, transparent 70%); pointer-events: none; }
+    .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: #42A5F5; text-transform: uppercase; margin-bottom: 12px; }
+    h1 { font-size: 56px; font-weight: 800; color: #fff; line-height: 1.1; letter-spacing: -0.03em; }
+    h2 { font-size: 40px; font-weight: 700; color: #fff; line-height: 1.15; margin-bottom: 24px; }
+    h3 { font-size: 22px; font-weight: 600; color: #42A5F5; margin-bottom: 8px; }
+    p, li { font-size: 20px; line-height: 1.5; color: #b0bec5; }
+    .subtitle { font-size: 24px; color: #90a4ae; margin-top: 16px; max-width: 700px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 24px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 24px; }
+    .card { background: rgba(22,27,46,0.9); border: 1px solid rgba(66,165,245,0.15); border-radius: 12px; padding: 24px; }
+    .card h3 { margin-bottom: 12px; }
+    .stat { font-size: 48px; font-weight: 800; color: #42A5F5; line-height: 1; }
+    .stat-label { font-size: 14px; color: #78909c; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .tag { display: inline-block; background: rgba(66,165,245,0.12); color: #42A5F5; border-radius: 6px; padding: 4px 12px; font-size: 13px; font-weight: 600; margin: 2px 4px 2px 0; }
+    .flow { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+    .flow-arrow { color: #42A5F5; font-size: 24px; }
+    .flow-box { background: rgba(22,27,46,0.9); border: 1px solid rgba(66,165,245,0.2); border-radius: 8px; padding: 12px 20px; font-size: 16px; color: #e0e6ed; }
+    .footer { position: absolute; bottom: 24px; left: 64px; right: 64px; display: flex; justify-content: space-between; font-size: 13px; color: #546e7a; }
+    ul { list-style: none; padding: 0; }
+    ul li { padding: 6px 0; padding-left: 20px; position: relative; }
+    ul li::before { content: ''; position: absolute; left: 0; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: #42A5F5; }
+    .highlight { color: #42A5F5; font-weight: 700; }
+    .equation { font-family: 'Cascadia Code', 'Consolas', monospace; background: rgba(66,165,245,0.08); border-radius: 8px; padding: 16px 24px; font-size: 22px; color: #fff; margin: 16px 0; display: inline-block; }
+    @media print { .slide { break-after: page; } }
+    @media screen {
+      .slide { min-height: 100vh; height: auto; }
+      body { scroll-snap-type: y mandatory; }
+      .slide { scroll-snap-align: start; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Slide 1: Title -->
+<div class="slide">
+  <div class="eyebrow">Paytm Build for India AI Hackathon - Gurugram Finale</div>
+  <h1>StockProof</h1>
+  <p class="subtitle">Claim-ready stock evidence for small insured shops. Scan from your phone, reconcile locally, share with your surveyor.</p>
+  <div style="margin-top: 32px;">
+    <span class="tag">Insurance theme</span>
+    <span class="tag">On-device AI</span>
+    <span class="tag">174 tests passing</span>
+    <span class="tag">Native Android scanner</span>
+  </div>
+  <div class="footer">
+    <span>Ankit Kumar (Jensen Huang)</span>
+    <span>github.com/ankitjha67/stockproof</span>
+  </div>
+</div>
+
+<!-- Slide 2: The Problem -->
+<div class="slide">
+  <div class="eyebrow">The problem</div>
+  <h2>After a flood, the surveyor asks:<br>"What stock was here?"</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>Today's pain</h3>
+      <ul>
+        <li>Invoices list cartons, POS lists packs, return slips use local shorthand</li>
+        <li>Rebuilding stock from paper takes days or weeks</li>
+        <li>Result is an untraceable spreadsheet total</li>
+        <li>Surveyor cannot verify, rounds of queries follow</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Who suffers</h3>
+      <ul>
+        <li>Insured kirana and small packaged-goods shops</li>
+        <li>No stock records kept routinely before the incident</li>
+        <li>Paper records often damaged in the incident itself</li>
+        <li>Claim settlement delayed by months</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">
+    <span>SBI General lists stock records among commercial claim documents</span>
+    <span>2 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 3: Three Stages -->
+<div class="slide">
+  <div class="eyebrow">The solution</div>
+  <h2>Three stages, one local evidence engine</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h3>1. Stock Ledger (weekly)</h3>
+      <p>Multi-file auto-dated batch uploads, remembered shorthand aliases, per-SKU position drill-down, broker readiness overview with CSV export</p>
+    </div>
+    <div class="card">
+      <h3>2. Cover Check (renewal)</h3>
+      <p>Value supported stock at documented invoice cost, compare against sum insured, GSTR-2B purchase coverage cross-check, printable report</p>
+    </div>
+    <div class="card">
+      <h3>3. Claim Pack (post-incident)</h3>
+      <p>Sealed vault with hash-chained audit trail, version diff, verifiable ZIP bundles, expiring surveyor review links with DPDP consent</p>
+    </div>
+  </div>
+  <div class="footer">
+    <span>Evidence from day one, not scrambled after the fire</span>
+    <span>3 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 4: AI Pipeline -->
+<div class="slide">
+  <div class="eyebrow">AI architecture</div>
+  <h2>Phone scanner to verified evidence</h2>
+  <div class="flow">
+    <div class="flow-box">Camera2 scan<br><small>OIS/EIS, AF-lock</small></div>
+    <div class="flow-arrow">&#8594;</div>
+    <div class="flow-box">16-provider LLM cascade<br><small>NVIDIA NIM first</small></div>
+    <div class="flow-arrow">&#8594;</div>
+    <div class="flow-box">Offline RapidOCR fallback<br><small>Works without Wi-Fi</small></div>
+    <div class="flow-arrow">&#8594;</div>
+    <div class="flow-box">Content detection<br><small>Kind, date, SKU match</small></div>
+    <div class="flow-arrow">&#8594;</div>
+    <div class="flow-box">Deterministic arithmetic<br><small>Fixed rules, no AI</small></div>
+  </div>
+  <div class="grid-2" style="margin-top: 32px;">
+    <div class="card">
+      <h3>AI reads, rules count</h3>
+      <ul>
+        <li>AI reads photos, scanned PDFs, CSVs with OCR bounding-box highlights</li>
+        <li>Content-based document type and date detection</li>
+        <li>Size-guarded shorthand matching (250g vs 500g)</li>
+        <li>Low-confidence lines abstain for human review</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>16 providers, zero downtime</h3>
+      <p style="font-size: 14px; line-height: 1.6;">
+        <span class="tag">NVIDIA NIM</span><span class="tag">Groq</span><span class="tag">Gemini</span><span class="tag">OpenRouter</span><span class="tag">Together</span><span class="tag">Fireworks</span><span class="tag">Mistral</span><span class="tag">OpenAI</span><span class="tag">HuggingFace</span><span class="tag">Anthropic</span><span class="tag">xAI</span><span class="tag">SambaNova</span><span class="tag">Cerebras</span><span class="tag">DeepSeek</span><span class="tag">GitHub Models</span><span class="tag">Local server</span>
+      </p>
+      <p style="margin-top: 8px;">Round-robin mutual fallback ring with fatal-auth fast-failover, API-key scrubbing, GSTIN camera-moire normalization, and hot-reload .env config</p>
+    </div>
+  </div>
+  <div class="footer">
+    <span>Deterministic: AI reads lines, fixed rules validate and calculate</span>
+    <span>4 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 5: The Math -->
+<div class="slide">
+  <div class="eyebrow">Live demo preview</div>
+  <h2>Every quantity traced to its source</h2>
+  <div class="equation">Opening 0 + Invoice 120 - Sale 36 - Return 24 = <span class="highlight">60 supported packs</span></div>
+  <div class="grid-2" style="margin-top: 24px;">
+    <div class="card">
+      <h3>Cardamom Tea 250g example</h3>
+      <ul>
+        <li>Invoice PDF: "Cardamom Tee 250g" - AI maps misspelled shorthand, 10 cartons x 12 = +120</li>
+        <li>POS CSV: 36 packs sold in period</li>
+        <li>Return slip PNG: OCR reads RET-982, 2 cartons x 12 = -24</li>
+        <li>Show your work: formula disclosure expands for every SKU</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>What the surveyor sees</h3>
+      <ul>
+        <li>Expiring read-only review link</li>
+        <li>Seal verified against vault registry</li>
+        <li>Source inspection with OCR highlights on originals</li>
+        <li>Per-line accept/query controls with feedback to merchant</li>
+        <li>Printable evidence packet and verifiable ZIP bundle</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">
+    <span>No black-box totals - the surveyor can inspect every step</span>
+    <span>5 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 6: Test Results -->
+<div class="slide">
+  <div class="eyebrow">Verification</div>
+  <h2>Built to be trusted</h2>
+  <div class="grid-3">
+    <div class="card" style="text-align: center;">
+      <div class="stat">174</div>
+      <div class="stat-label">Automated tests passing</div>
+      <p style="margin-top: 8px; font-size: 14px;">163 StockProof + 11 Countercheck<br>Unit, integration, security, stress, browser</p>
+    </div>
+    <div class="card" style="text-align: center;">
+      <div class="stat">100%</div>
+      <div class="stat-label">Precision and recall</div>
+      <p style="margin-top: 8px; font-size: 14px;">25 synthetic cases + 7 phone scans<br>0 adverse false counts</p>
+    </div>
+    <div class="card" style="text-align: center;">
+      <div class="stat">16</div>
+      <div class="stat-label">On-device Android suites</div>
+      <p style="margin-top: 8px; font-size: 14px;">OnePlus 9 (LE2111, API 34)<br>5 live worst-case scenarios</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 24px;">
+    <h3>What the tests cover</h3>
+    <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px;">
+      <span class="tag">CSV / billing / POS / Tally</span>
+      <span class="tag">Hindi / Devanagari numerals</span>
+      <span class="tag">GST HSN/SAC / e-invoice QR</span>
+      <span class="tag">Multi-page mixed PDF</span>
+      <span class="tag">PNG / JPEG phone scans</span>
+      <span class="tag">Empty / corrupt scan recovery</span>
+      <span class="tag">SQLite outage retry</span>
+      <span class="tag">Path traversal guards</span>
+      <span class="tag">50-file / 80 MB scale</span>
+      <span class="tag">DPDP consent and redaction</span>
+    </div>
+  </div>
+  <div class="footer">
+    <span>Kill criterion: any unsupported quantity shown as established stock</span>
+    <span>6 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 7: Why Paytm -->
+<div class="slide">
+  <div class="eyebrow">Strategic fit</div>
+  <h2>Why Paytm</h2>
+  <div class="grid-3">
+    <div class="card">
+      <h3>Distribution</h3>
+      <p>1.64 crore merchant subscriptions through QR and Soundbox. StockProof reaches shops already on the Paytm network.</p>
+    </div>
+    <div class="card">
+      <h3>Licence</h3>
+      <p>Paytm Insurance Broking (IRDAI broking licence) can sell shop cover and support claims. StockProof prepares evidence only.</p>
+    </div>
+    <div class="card">
+      <h3>Data</h3>
+      <p>With merchant consent, Paytm sales records can fill gaps in a shop's own registers. A standalone startup has none of the three.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 24px;">
+    <h3>Market sizing</h3>
+    <p>If 5% of Paytm merchants are packaged-goods shops and 10% of those are insured with usable records, the first addressable cohort is about 82,000 subscriptions. Capturing 2-5% means 1,640 to 4,100 shops in 12-24 months. These are planning assumptions to validate with partner data.</p>
+  </div>
+  <div class="footer">
+    <span>A standalone startup has none of the three</span>
+    <span>7 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 8: Regulatory -->
+<div class="slide">
+  <div class="eyebrow">Compliance</div>
+  <h2>Regulatory and privacy</h2>
+  <div class="grid-2">
+    <div class="card">
+      <h3>IRDAI compliance</h3>
+      <ul>
+        <li>Run through Paytm Insurance Broking under its IRDAI broking licence</li>
+        <li>StockProof prepares evidence only - insurer and surveyor own loss assessment</li>
+        <li>Cover checks carry a non-advice broker-review notice</li>
+        <li>Open: whether merchant-facing cover-check wording needs broker-only gating</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>DPDP Act alignment</h3>
+      <ul>
+        <li>Purpose consent with atomic share revocation on withdrawal</li>
+        <li>Masks GSTIN, IFSC, UPI VPA, PAN, Aadhaar, email and phone in shared excerpts</li>
+        <li>GST e-invoice QR verification authenticates invoices</li>
+        <li>GSTR-2B cross-checks flag unuploaded purchase invoices</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer">
+    <span>Evidence preparation, not advice or payout</span>
+    <span>8 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 9: Pilot -->
+<div class="slide">
+  <div class="eyebrow">Next step</div>
+  <h2>45-day retrospective pilot</h2>
+  <div class="card" style="max-width: 800px;">
+    <h3>Design</h3>
+    <p>Prepare 30 matched historical claim files, masked, with StockProof and with the current manual method.</p>
+    <div style="margin-top: 16px;">
+      <h3>Primary metric</h3>
+      <p>Median time to a surveyor-reviewable stock evidence pack.</p>
+    </div>
+    <div style="margin-top: 16px;">
+      <h3>Target</h3>
+      <p><span class="highlight" style="font-size: 28px;">At least 50% faster</span> than manual, with every counted row traceable.</p>
+    </div>
+    <div style="margin-top: 16px;">
+      <h3>Kill criterion</h3>
+      <p>If the target is missed or if an unsupported quantity is ever shown as established stock.</p>
+    </div>
+  </div>
+  <div style="margin-top: 24px;">
+    <h3>What we need</h3>
+    <p>One engineer, one product and merchant ops lead, two part-time surveyors, an insurer claims owner, a privacy reviewer. Budget: up to 2 lakh INR. Data: 30 masked historical claim files and later consented merchant sales records.</p>
+  </div>
+  <div class="footer">
+    <span>Honest kill criterion - we stop if it does not work</span>
+    <span>9 / 10</span>
+  </div>
+</div>
+
+<!-- Slide 10: Close -->
+<div class="slide" style="text-align: center; justify-content: center; align-items: center;">
+  <div class="eyebrow">Thank you</div>
+  <h1 style="font-size: 72px;">StockProof</h1>
+  <p class="subtitle" style="text-align: center; max-width: 600px;">Claim-ready from day one.<br>Scan, reconcile, share - from the merchant's phone.</p>
+  <div style="margin-top: 32px; display: flex; gap: 32px; justify-content: center;">
+    <div>
+      <div class="stat">174</div>
+      <div class="stat-label">Tests</div>
+    </div>
+    <div>
+      <div class="stat">25+7</div>
+      <div class="stat-label">Eval cases</div>
+    </div>
+    <div>
+      <div class="stat">100%</div>
+      <div class="stat-label">Precision</div>
+    </div>
+    <div>
+      <div class="stat">0</div>
+      <div class="stat-label">Adverse errors</div>
+    </div>
+  </div>
+  <div style="margin-top: 32px;">
+    <p style="color: #78909c;">Ankit Kumar (Jensen Huang) / github.com/ankitjha67/stockproof</p>
+  </div>
+  <div class="footer">
+    <span>Paytm Build for India AI Hackathon - Gurugram Edition</span>
+    <span>10 / 10</span>
+  </div>
+</div>
+
+</body>
+</html>

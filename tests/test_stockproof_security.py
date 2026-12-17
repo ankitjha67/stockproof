@@ -216,7 +216,7 @@ def test_bundle_parser_rejects_malformed_and_hostile_archives(tmp_path):
         build_zip([("evidence.json", json.dumps({**fake_seal, "seal": {**fake_seal["seal"], "inputs": {"files": [{"name": 1}]}}}))]),
         build_zip([("evidence.json", "[" * 50000)]),
         build_zip([("evidence.json", "{}"), ("evidence.json", "{}")]),
-        build_zip([(f"f{i}.txt", "x") for i in range(40)] + [("evidence.json", "{}")]),
+        build_zip([(f"f{i}.txt", "x") for i in range(90)] + [("evidence.json", "{}")]),
         build_zip([("C:evil.txt", "x"), ("evidence.json", "{}")]),
         build_zip([("../escape.txt", "x"), ("evidence.json", "{}")]),
         build_zip([("/abs.txt", "x"), ("evidence.json", "{}")]),

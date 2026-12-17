@@ -154,7 +154,7 @@ function openInClaimPack(shopId, asOf) {
 async function uploadDocuments(shopId, fileList, fallbackKind, fallbackDate) {
   const files = [...(fileList || [])];
   if (!files.length) throw new Error('Select at least one file to upload.');
-  if (files.length > 8) throw new Error('Upload up to 8 documents per batch.');
+  if (files.length > 25) throw new Error('Upload up to 25 documents per batch.');
   const multi = files.length > 1;
   let added = 0;
   let skipped = 0;
@@ -515,6 +515,13 @@ function renderShopDetail(root) {
   const actions = dEl('div', 'd-actions');
   actions.style.marginBottom = '18px';
   actions.append(
+    dBtn('Scan invoice to DB', () => {
+      if (window.StockProofAndroid && typeof window.StockProofAndroid.openCameraScan === 'function') {
+        window.StockProofAndroid.openCameraScan('ledger');
+      } else {
+        setDNotice('Use the Android app Scan button or upload a photo below.');
+      }
+    }),
     dBtn('View position', () => {
       setDNotice('');
       dBusy(() => loadPosition(shop.id, D.asOf));
@@ -1140,4 +1147,89 @@ function initDashboard() {
 window.initDashboard = initDashboard;
 window.renderDashboard = renderDashboard;
 window.D = D;
+window.__spLedgerReceiveScan = async (name, base64) => {
+  const prog = window.StockProofProgress;
+  if (!D.current) {
+    const msg = 'Open or create a shop in Stock Ledger first to save scanned invoices to the ledger database.';
+    setDNotice(msg, true);
+    if (prog) prog.notify('No shop selected', msg, 'error');
+    return;
+  }
+  setDNotice(`Scanning "${name}" with Vision/Text LLM + OCR and saving into Stock Ledger database...`);
+  if (prog) {
+    prog.start(
+      `Scanning ${name} into ${D.current.name}`,
+      [
+        { id: 'extract', text: 'Vision / Text LLM + two-pass OCR extraction' },
+        { id: 'ledger_db', text: `Save document into ${D.current.name} Stock Ledger DB` },
+      ],
+      'Sending scan to Vision LLM + OCR...'
+    );
+    prog.step('extract', 'run', undefined, 25);
+    prog.trickle(72, ['Running OCR and Vision/Text LLM...', 'Parsing invoice date, supplier & line items...']);
+  }
+  await dBusy(async () => {
+    let kind = 'invoice';
+    let docDate = D.asOf || new Date().toISOString().slice(0, 10);
+    let providerLabel = 'local_ocr';
+    let extractedItems = 0;
+    let hadWarn = false;
+    try {
+      const scanRes = await dApi('POST', '/api/scans', { name, content: base64, allow_llm: true });
+      if (prog) prog.stopTrickle();
+      if (scanRes && scanRes.scan) {
+        if (scanRes.scan.document_kind) kind = scanRes.scan.document_kind;
+        if (scanRes.scan.document_date) docDate = scanRes.scan.document_date;
+        providerLabel = `${scanRes.scan.provider}:${scanRes.scan.model}`;
+        extractedItems = Number(scanRes.scan.item_count || 0);
+      }
+      if (extractedItems === 0 || providerLabel.startsWith('local_ocr')) {
+        hadWarn = true;
+        if (prog) prog.step('extract', 'warn', `Extracted ${extractedItems} item(s) via ${providerLabel}`, 76);
+      } else if (prog) {
+        const failedProvs = Array.isArray(scanRes?.failed_providers) && scanRes.failed_providers.length
+          ? ` (failover from ${scanRes.failed_providers.join(', ')})`
+          : '';
+        prog.step('extract', 'ok', `Extracted ${extractedItems} item(s) via ${providerLabel}${failedProvs}`, 76);
+      }
+    } catch (err) {
+      hadWarn = true;
+      if (prog) {
+        prog.stopTrickle();
+        prog.step('extract', 'warn', `LLM/scan endpoint failed (${err?.message || 'error'}); saving with default invoice kind`, 76);
+      }
+    }
+    if (prog) prog.step('ledger_db', 'run', `Saving "${name}" into ${D.current.name} Stock Ledger DB...`, 86, 'Saving to Stock Ledger DB...');
+    try {
+      const res = await dApi('POST', `/api/shops/${D.current.id}/documents`, {
+        name,
+        kind,
+        content: base64,
+        date: docDate,
+      });
+      await openShop(D.current.id);
+      const msg = res.duplicate
+        ? `Scanned "${name}" already exists in ${D.current.name} ledger (${res.document_date}).`
+        : `Scanned via ${providerLabel} and saved "${name}" (${kind}, ${res.document_date}) into ${D.current.name} Stock Ledger DB.`;
+      setDNotice(msg);
+      if (prog) {
+        prog.step('ledger_db', res.duplicate ? 'warn' : 'ok', msg, 100);
+        prog.finish(
+          res.duplicate || hadWarn ? 'warn' : 'ok',
+          msg,
+          res.duplicate ? 'Duplicate scan skipped' : 'Saved to Stock Ledger DB',
+          msg
+        );
+      }
+    } catch (err) {
+      const errMsg = err?.message || 'Could not save scanned invoice to Stock Ledger database.';
+      setDNotice(errMsg, true);
+      if (prog) {
+        prog.step('ledger_db', 'fail', `Could not save to Stock Ledger DB: ${errMsg}`);
+        prog.finish('error', `Could not save to Stock Ledger DB: ${errMsg}`, 'Stock Ledger save failed', errMsg);
+      }
+      throw err;
+    }
+  });
+};
 initDashboard();

@@ -25,13 +25,13 @@
 </head>
 <body>
   <header>
-    <div class="eyebrow">PAYTM BUILD FOR INDIA AI HACKATHON / GURUGRAM EDITION / ONE-PAGE IDEA PROPOSAL</div>
+    <div class="eyebrow">PAYTM BUILD FOR INDIA AI HACKATHON / GURUGRAM EDITION / IN-PERSON FINALE</div>
     <h1>StockProof</h1>
-    <p>Claim-ready stock evidence for small insured shops, with every quantity traced to its source.</p>
+    <p>Claim-ready stock evidence for small insured shops, with every quantity traced to its source. Scan from your phone, reconcile locally, share with your surveyor.</p>
   </header>
   <section>
     <h2>1. Team and theme</h2>
-    <p><strong>Team</strong> StockProof / <span id="team-members">Ankit Kumar</span><br><strong>Theme</strong> Insurance / Insurance for the merchant's business</p>
+    <p><strong>Team</strong> StockProof / <span id="team-members">Ankit Kumar (Jensen Huang)</span><br><strong>Theme</strong> Insurance / Insurance for the merchant's business</p>
   </section>
   <section>
     <h2>2. Customer and problem</h2>
@@ -39,7 +39,7 @@
   </section>
   <section>
     <h2>3. The idea</h2>
-    <p>StockProof runs three stages on one local evidence engine: a weekly stock ledger with multi-file auto-dated batch uploads, remembered shorthand aliases and broker readiness overview; a cover check valuing supported stock at documented invoice cost with GSTR-2B purchase coverage cross-check and printable summaries; and a post-incident claim pack with sealed vault, version diff, hash-chained audit trail and surveyor review links. AI does the central job: two-pass on-device OCR (RapidOCR on ONNX Runtime) reads photos and scanned PDFs with pixel-aligned bounding-box highlights and content-addressed caching, GST e-invoice QR verification authenticates invoices, content detection identifies document types and dates, and a matching model maps shop shorthand to catalog SKUs with Devanagari numeral and Indian FMCG abbreviation support. Uncertain lines abstain for human review; arithmetic is fixed rules. On 25 labelled synthetic cases (billing/POS/Tally CSV, Hindi/Devanagari, GST HSN/SAC and e-invoice layouts, multi-page mixed PDF, PNG and JPEG), the harness records 100% precision, 100% recall and 0 adverse false counts. The prototype passes 153 automated tests covering unit, integration, security, stress and end-to-end browser flows.</p>
+    <p>StockProof runs three stages on one local evidence engine: a weekly stock ledger with multi-file auto-dated batch uploads, remembered shorthand aliases and broker readiness overview; a cover check valuing supported stock at documented invoice cost with GSTR-2B purchase coverage cross-check and printable summaries; and a post-incident claim pack with sealed vault, version diff, hash-chained audit trail and surveyor review links. A native Android Camera2 scanner (OIS/EIS stabilization, AF-lock, sharpness check, contrast enhance, rotate) captures invoices and return slips directly from the merchant's phone, feeding a 16-provider Vision and Text LLM mutual fallback ring (NVIDIA NIM, Groq, Gemini, OpenRouter, Together, Fireworks, Mistral, OpenAI, HuggingFace, Anthropic, xAI, SambaNova, Cerebras, DeepSeek, GitHub Models, plus any local OpenAI-compatible server) with a deterministic offline two-pass RapidOCR and ZBar QR safety net that works even when venue Wi-Fi drops. Content detection identifies document types and dates, and a matching model maps shop shorthand to catalog SKUs with Devanagari numeral and Indian FMCG abbreviation support. Uncertain lines abstain for human review; arithmetic is fixed rules. On 25 labelled synthetic cases plus 7 physical phone-camera scans on a OnePlus 9 (23/23 line items, 7/7 doc IDs, 7/7 dates, 7/7 kinds, 6/6 totals exact), the harness records 100% precision, 100% recall and 0 adverse false counts. The prototype passes 174 automated tests (163 StockProof plus 11 Countercheck) plus 16 on-device Android suites, handling up to 50 files and 80 MB per case.</p>
   </section>
   <section>
     <h2>4. Market and capture</h2>

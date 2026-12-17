@@ -32,6 +32,182 @@ function showNotice(text, error = false) {
   node.hidden = !text;
 }
 
+const opProgress = (() => {
+  let timerId = null;
+  let trickleId = null;
+  let startedAt = 0;
+  let currentPct = 0;
+  let currentSteps = [];
+
+  function reportNative(percent, stage, stateName) {
+    try {
+      if (window.StockProofAndroid && typeof window.StockProofAndroid.reportProgress === 'function') {
+        window.StockProofAndroid.reportProgress(Math.max(0, Math.min(100, Math.round(percent))), String(stage || ''), String(stateName || 'running'));
+      }
+    } catch {
+      // Native bridge unavailable in desktop browser.
+    }
+  }
+
+  function stopTimers() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (trickleId) {
+      clearInterval(trickleId);
+      trickleId = null;
+    }
+  }
+
+  function renderSteps() {
+    const list = get('#op-steps');
+    if (!list) return;
+    list.replaceChildren();
+    const tags = { wait: '[WAIT]', run: '[RUN]', ok: '[OK]', warn: '[WARN]', fail: '[FAIL]' };
+    for (const s of currentSteps) {
+      const li = el('li', undefined, `op-step step-${s.status || 'wait'}`);
+      li.append(el('span', tags[s.status] || '[WAIT]', 'op-step-tag'), el('span', s.text));
+      list.append(li);
+    }
+  }
+
+  function setBar(percent, stage, stateName) {
+    currentPct = Math.max(0, Math.min(100, Math.round(percent)));
+    const box = get('#op-progress');
+    const fill = get('#op-bar-fill');
+    const track = box?.querySelector('.op-bar-track');
+    const pctEl = get('#op-percent');
+    const stageEl = get('#op-stage');
+    const pill = get('#op-state-pill');
+    if (box) {
+      box.hidden = false;
+      box.classList.remove('state-running', 'state-ok', 'state-warn', 'state-error');
+      box.classList.add(`state-${stateName}`);
+    }
+    if (fill) fill.style.width = `${currentPct}%`;
+    if (track) track.setAttribute('aria-valuenow', String(currentPct));
+    if (pctEl) pctEl.textContent = `${currentPct}%`;
+    if (stage !== undefined && stageEl) stageEl.textContent = stage;
+    if (pill) {
+      const labels = { running: 'Running', ok: 'Done', warn: 'Completed with warnings', error: 'Failed' };
+      pill.textContent = labels[stateName] || 'Running';
+      pill.className = `pill ${stateName === 'ok' ? 'reconciled' : stateName === 'warn' ? 'provisional' : stateName === 'error' ? 'held' : ''}`;
+    }
+    reportNative(currentPct, stage || '', stateName);
+  }
+
+  function setActions(actions = []) {
+    const wrap = get('#op-actions');
+    if (!wrap) return;
+    wrap.replaceChildren();
+    if (!actions.length) {
+      wrap.hidden = true;
+      return;
+    }
+    for (const item of actions) {
+      wrap.append(button(item.label, item.onClick, item.className || 'secondary'));
+    }
+    wrap.hidden = false;
+  }
+
+  function notify(title, detail = '', level = 'info', durationMs = null) {
+    const stack = get('#toast-stack');
+    if (!stack) return;
+    const toast = el('div', undefined, `toast toast-${level}`);
+    toast.setAttribute('role', level === 'error' ? 'alert' : 'status');
+    const body = el('div', undefined, 'toast-body');
+    body.append(el('strong', title));
+    if (detail) body.append(el('span', detail));
+    const closeBtn = button('Close', () => toast.remove(), 'toast-close');
+    closeBtn.setAttribute('aria-label', 'Dismiss notification');
+    toast.append(body, closeBtn);
+    stack.append(toast);
+    while (stack.children.length > 4) stack.firstElementChild?.remove();
+    const timeout = durationMs ?? (level === 'error' ? 12000 : level === 'warn' ? 9000 : 6000);
+    if (timeout > 0) setTimeout(() => toast.remove(), timeout);
+  }
+
+  function start(title, steps = [], initialStage = 'Starting...') {
+    stopTimers();
+    startedAt = Date.now();
+    currentSteps = steps.map((item) => (typeof item === 'string' ? { id: item, text: item, status: 'wait' } : { status: 'wait', ...item }));
+    const titleEl = get('#op-title');
+    if (titleEl) titleEl.textContent = title;
+    const timerEl = get('#op-timer');
+    if (timerEl) timerEl.textContent = '0.0s';
+    setActions([]);
+    renderSteps();
+    setBar(6, initialStage, 'running');
+    timerId = setInterval(() => {
+      const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+      const t = get('#op-timer');
+      if (t) t.textContent = `${elapsed}s`;
+    }, 250);
+  }
+
+  function trickle(maxPct, messages = []) {
+    if (trickleId) clearInterval(trickleId);
+    let tick = 0;
+    trickleId = setInterval(() => {
+      tick += 1;
+      if (currentPct < maxPct) {
+        const remaining = maxPct - currentPct;
+        const stepSize = Math.max(1, Math.round(remaining * 0.14));
+        currentPct = Math.min(maxPct, currentPct + stepSize);
+      }
+      const msg = messages.length ? messages[Math.min(messages.length - 1, Math.floor(tick / 6))] : undefined;
+      setBar(currentPct, msg, 'running');
+    }, 550);
+  }
+
+  function stopTrickle() {
+    if (trickleId) {
+      clearInterval(trickleId);
+      trickleId = null;
+    }
+  }
+
+  function step(id, status, text, percent, stage) {
+    const found = currentSteps.find((item) => item.id === id);
+    if (found) {
+      found.status = status;
+      if (text !== undefined) found.text = text;
+    } else {
+      currentSteps.push({ id, status, text: text || id });
+    }
+    renderSteps();
+    if (percent !== undefined || stage !== undefined) {
+      setBar(percent ?? currentPct, stage, 'running');
+    }
+  }
+
+  function finish(stateName, stage, toastTitle, toastDetail, actions = []) {
+    stopTimers();
+    const elapsed = ((Date.now() - startedAt) / 1000).toFixed(1);
+    const t = get('#op-timer');
+    if (t) t.textContent = `${elapsed}s`;
+    setBar(stateName === 'error' ? Math.max(currentPct, 15) : 100, stage, stateName);
+    setActions(actions);
+    if (toastTitle) {
+      notify(toastTitle, toastDetail || stage, stateName === 'ok' ? 'ok' : stateName === 'warn' ? 'warn' : 'error');
+    }
+  }
+
+  function hide() {
+    stopTimers();
+    const box = get('#op-progress');
+    if (box) box.hidden = true;
+    reportNative(0, 'Ready', 'idle');
+  }
+
+  get('#op-dismiss')?.addEventListener('click', hide);
+
+  return { start, trickle, stopTrickle, step, finish, notify, hide };
+})();
+
+window.StockProofProgress = opProgress;
+
 function busy(flag) {
   state.busy = flag;
   get('#case-controls').disabled = flag;
@@ -77,9 +253,19 @@ function renderGstr2bStatus() {
 }
 
 async function api(path, options) {
-  const response = await fetch(path, options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'The request failed. Retry in a moment.');
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch {
+    throw new Error('Could not reach StockProof server. Verify the local server is running and connected.');
+  }
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(`Server returned an unreadable response (HTTP ${response.status}).`);
+  }
+  if (!response.ok) throw new Error(data.error || `The request failed (HTTP ${response.status}). Retry in a moment.`);
   return data;
 }
 
@@ -642,10 +828,27 @@ function renderEvidence() {
   evidenceBody.replaceChildren(...[equation, salvageBox, sources].filter(Boolean));
 }
 
-async function run(preferredSku) {
+async function run(preferredSku, opts = {}) {
   if (state.busy) return false;
+  const managed = Boolean(opts && opts.managed);
   busy(true);
   showNotice('Reading documents and checking stock movements...');
+  if (!managed) {
+    opProgress.start(
+      'Reconciling stock',
+      [
+        { id: 'extract', text: `Extract & verify ${state.files.length} document(s) (OCR / LLM / QR)` },
+        { id: 'reconcile', text: 'Reconcile stock balances & AI catalog matching' },
+      ],
+      'Reading documents and running OCR / LLM extraction...'
+    );
+    opProgress.step('extract', 'run', undefined, 25);
+    opProgress.trickle(82, [
+      'Extracting structured lines from documents...',
+      'Matching items to product catalog & checking pack factors...',
+      'Checking duplicates, e-invoice QR & GSTR-2B coverage...',
+    ]);
+  }
   try {
     const data = await api('/api/reconcile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(requestPayload()) });
     state.report = data;
@@ -656,9 +859,47 @@ async function run(preferredSku) {
     renderFiles();
     renderReport();
     showNotice('');
+    if (!managed) {
+      opProgress.stopTrickle();
+      const reviewCount = (data.review || []).length;
+      const docHeld = (data.documents || []).filter((d) => d.status === 'held' || d.status === 'partial').length;
+      opProgress.step('extract', docHeld ? 'warn' : 'ok', `Processed ${data.documents.length} document(s)${docHeld ? ` (${docHeld} partial/held)` : ''}`, 70);
+      opProgress.step(
+        'reconcile',
+        reviewCount ? 'warn' : 'ok',
+        `Matched ${data.stock.length} SKU(s)${reviewCount ? `, ${reviewCount} item(s) need review` : ', no review issues'}`,
+        100
+      );
+      if (reviewCount || docHeld) {
+        opProgress.finish(
+          'warn',
+          `Reconciliation provisional: ${data.stock.length} SKU(s) computed, ${reviewCount} item(s) flagged for review.`,
+          'Reconciled with review items',
+          `${reviewCount} flagged item(s) need confirmation before treating quantities as final.`
+        );
+      } else {
+        opProgress.finish(
+          'ok',
+          `Reconciliation complete: ${data.stock.length} SKU(s) supported across ${data.documents.length} document(s).`,
+          'Reconciliation complete',
+          `${data.stock.length} SKU(s) reconciled with 0 unresolved issues.`
+        );
+      }
+    }
     return true;
   } catch (error) {
     showNotice(error.message, true);
+    if (!managed) {
+      opProgress.stopTrickle();
+      opProgress.step('reconcile', 'fail', `Reconciliation failed: ${error.message}`);
+      opProgress.finish(
+        'error',
+        `Reconciliation failed: ${error.message}`,
+        'Reconciliation failed',
+        error.message,
+        [{ label: 'Retry reconcile', onClick: () => run(preferredSku) }]
+      );
+    }
     return false;
   } finally {
     busy(false);
@@ -673,16 +914,30 @@ function useSaved(saved) {
   state.dirty = false;
 }
 
-async function saveCase() {
-  if (state.busy || !state.report || state.dirty) return;
+async function saveCase(opts = {}) {
+  if (state.busy || !state.report || state.dirty) return { ok: false, error: 'Case is not ready to save.' };
+  const managed = Boolean(opts && opts.managed);
   const title = get('#case-title').value.trim();
   if (!title) {
     showNotice('Give the case a title before saving it.', true);
+    opProgress.notify('Cannot save case', 'Enter a case title before saving to the SQLite vault.', 'error');
     get('#case-title').focus();
-    return;
+    return { ok: false, error: 'Missing case title.' };
   }
   busy(true);
   showNotice('Recalculating and sealing this version...');
+  if (!managed) {
+    opProgress.start(
+      'Saving sealed version to Vault DB',
+      [
+        { id: 'seal', text: 'Recompute report & cryptographic SHA-256 seal' },
+        { id: 'db', text: 'Commit sealed version and originals to SQLite Vault' },
+      ],
+      'Sealing report and writing to SQLite Vault...'
+    );
+    opProgress.step('seal', 'run', undefined, 35);
+    opProgress.trickle(85, ['Writing immutable blobs and seal to SQLite Vault...']);
+  }
   try {
     const body = JSON.stringify({ ...requestPayload(), title, case_id: state.caseId ?? undefined });
     const data = await api('/api/cases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
@@ -690,7 +945,19 @@ async function saveCase() {
     get('#case-label').textContent = title;
     renderFiles();
     renderReport();
-    showNotice(data.created ? `Version ${state.saved.version} sealed and saved.` : `No changes since version ${state.saved.version}. Nothing new was saved.`);
+    const noticeMsg = data.created
+      ? `Version ${state.saved.version} sealed and saved.`
+      : `No changes since version ${state.saved.version}. Nothing new was saved.`;
+    const opMsg = data.created
+      ? `Committed v${state.saved.version} to Vault DB (seal ${state.saved.seal.slice(0, 12)}).`
+      : `Vault DB already at v${state.saved.version} (unchanged inputs).`;
+    showNotice(noticeMsg);
+    if (!managed) {
+      opProgress.stopTrickle();
+      opProgress.step('seal', 'ok', `Seal ${state.saved.seal.slice(0, 16)} verified`, 75);
+      opProgress.step('db', 'ok', opMsg, 100);
+      opProgress.finish('ok', opMsg, data.created ? `Saved v${state.saved.version}` : 'Already up to date', opMsg);
+    }
     await refreshCases();
     try {
       const opened = await api(`/api/cases/${state.caseId}`);
@@ -699,8 +966,21 @@ async function saveCase() {
     } catch {
       // Keep saved notice visible if history refresh fails.
     }
+    return { ok: true, created: Boolean(data.created), version: state.saved.version, seal: state.saved.seal };
   } catch (error) {
-    showNotice(error.message, true);
+    showNotice(`Could not save to Vault DB: ${error.message}`, true);
+    if (!managed) {
+      opProgress.stopTrickle();
+      opProgress.step('db', 'fail', `Could not save to database: ${error.message}`);
+      opProgress.finish(
+        'error',
+        `Could not save to Vault DB: ${error.message}`,
+        'Database save failed',
+        error.message,
+        [{ label: 'Retry save', onClick: () => saveCase() }]
+      );
+    }
+    return { ok: false, error: error.message };
   } finally {
     busy(false);
   }
@@ -1057,6 +1337,7 @@ async function deleteCase(entry) {
     }
     get('#history').hidden = true;
     showNotice('The case, its versions and its stored documents were deleted.');
+    opProgress.finish('ok', 'Case and stored versions deleted from Vault DB.', 'Case deleted', entry.title);
     await refreshCases();
   } catch (error) {
     showNotice(error.message, true);
@@ -1137,7 +1418,7 @@ async function verifyFile(file) {
   result.className = 'verify-result';
   try {
     if (file.name.toLowerCase().endsWith('.zip')) {
-      if (file.size > 18 * 1024 * 1024) throw new Error('Evidence bundles are limited to 18 MB.');
+      if (file.size > 80 * 1024 * 1024) throw new Error('Evidence bundles are limited to 80 MB.');
       const content = await readFile(file);
       const data = await api('/api/verify-bundle', {
         method: 'POST',
@@ -1244,11 +1525,19 @@ async function stageUploadedFiles(fileList) {
   if (!files.length || state.busy) return;
   const total = [...state.files.map((file) => file.content.length * 3 / 4), ...files.map((file) => file.size)]
     .reduce((sum, size) => sum + size, 0);
-  if (files.length + state.files.length > 8 || files.some((file) => file.size > 6 * 1024 * 1024) || total > 18 * 1024 * 1024) {
-    showNotice('Use up to 8 files, 6 MB each and 18 MB combined.', true);
+  if (files.length + state.files.length > 50 || files.some((file) => file.size > 6 * 1024 * 1024) || total > 80 * 1024 * 1024) {
+    const msg = 'Use up to 50 files, 6 MB each and 80 MB combined.';
+    showNotice(msg, true);
+    opProgress.notify('Upload rejected', msg, 'error');
     return;
   }
   busy(true);
+  opProgress.start(
+    `Adding ${files.length} document(s)`,
+    [{ id: 'stage', text: `Detecting type and date for ${files.length} file(s)` }],
+    'Reading uploaded documents...'
+  );
+  opProgress.step('stage', 'run', undefined, 35);
   try {
     const added = await Promise.all(files.map(async (file) => {
       const content = await readFile(file);
@@ -1287,8 +1576,12 @@ async function stageUploadedFiles(fileList) {
     }
     changed();
     renderFiles();
+    opProgress.step('stage', 'ok', `Added ${added.length} document(s) to case`, 100);
+    opProgress.finish('ok', `Added ${added.length} document(s). Tap Reconcile stock to process.`, 'Documents added', added.map((f) => f.name).join(', '));
   } catch (error) {
     showNotice(error.message, true);
+    opProgress.step('stage', 'fail', error.message);
+    opProgress.finish('error', `Could not add files: ${error.message}`, 'File upload failed', error.message);
   } finally {
     busy(false);
   }
@@ -1299,6 +1592,307 @@ get('#add-files').addEventListener('change', async (event) => {
   event.target.value = '';
   await stageUploadedFiles(files);
 });
+
+async function ingestScannedPhoto(name, base64) {
+  if (state.busy) {
+    opProgress.notify('Scan busy', 'Wait for the current operation to finish before scanning another invoice.', 'warn');
+    return;
+  }
+  if (!base64 || typeof base64 !== 'string') {
+    showNotice('Scanned image data is empty or unreadable.', true);
+    opProgress.notify('Scan failed', 'No image data received from camera. Retake the photo.', 'error');
+    return;
+  }
+  if (state.files.length >= 50) {
+    const msg = 'This case already has 50 files. Remove a file or tap New case before scanning another invoice.';
+    showNotice(msg, true);
+    opProgress.start('Case file limit reached', [{ id: 'limit', status: 'fail', text: msg }], msg);
+    opProgress.finish('error', msg, 'Case file limit reached (50 files)', msg, [
+      { label: 'Start new case & scan this photo', onClick: () => { get('#new-case')?.click(); ingestScannedPhoto(name, base64); } },
+    ]);
+    return;
+  }
+  const approxKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
+  const autoSave = Boolean(get('#auto-save-scan')?.checked);
+  const steps = [
+    { id: 'photo', text: `Photo received: ${name} (${approxKb} KB)` },
+    { id: 'extract', text: 'Vision / Text LLM + two-pass OCR & e-invoice QR extraction' },
+    { id: 'scan_db', text: 'Save extracted scan record to SQLite scan_extractions DB' },
+    { id: 'reconcile', text: 'Reconcile stock balances & AI catalog matching' },
+  ];
+  if (autoSave) {
+    steps.push({ id: 'vault_db', text: 'Seal version into SQLite Vault DB' });
+  }
+  opProgress.start(`Scanning ${name}`, steps, 'Validating photo and sending to Vision LLM + OCR...');
+  opProgress.step('photo', 'ok', `Photo ready: ${name} (${approxKb} KB)`, 15);
+  opProgress.step('extract', 'run', 'Running Vision/Text LLM (NVIDIA NIM / fallback) + local OCR...', 22);
+  opProgress.trickle(64, [
+    'Running local two-pass OCR & e-invoice QR check...',
+    'Querying Vision / Text LLM (NVIDIA NIM / configured fallback)...',
+    'Parsing supplier, GSTIN, invoice date & line items...',
+    'Still extracting high-resolution scan (large Vision models can take 15-30s)...',
+  ]);
+  get('#op-progress')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  busy(true);
+  showNotice(`Scanning "${name}" with Vision/Text LLM + two-pass OCR and saving to database...`);
+  let kind = 'invoice';
+  let detectMethod = 'ocr';
+  let detectDetail = '';
+  let detectedDate = '';
+  let scanSummary = '';
+  let hadWarn = false;
+  let scanDbSaved = false;
+  let scanError = '';
+  let extractedItems = 0;
+  let engineLabel = 'local_ocr';
+
+  try {
+    const scanRes = await api('/api/scans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, content: base64, allow_llm: true }),
+    });
+    opProgress.stopTrickle();
+    const scan = scanRes?.scan || null;
+    const det = scanRes?.detected || null;
+    const extraction = scanRes?.extraction || null;
+    if (scan && scan.document_kind) kind = scan.document_kind;
+    else if (det && det.kind) kind = det.kind;
+    detectMethod = 'content';
+    engineLabel = scan ? `${scan.provider}:${scan.model}` : 'local_ocr';
+    extractedItems = scan ? Number(scan.item_count || 0) : 0;
+    detectedDate = (scan && scan.document_date) || (det && det.document_date) || '';
+    const isLocalOcr = Boolean(scan && String(scan.provider || '').startsWith('local_ocr'));
+    const failedProviders = Array.isArray(scanRes?.failed_providers) ? scanRes.failed_providers : [];
+    const fallbackUsed = Boolean(scanRes?.fallback_used || scan?.fallback_used || extraction?.fallback_used);
+    const metaParts = [];
+    if (scan?.document_id) metaParts.push(`Doc ${scan.document_id}`);
+    if (scan?.supplier_gstin) metaParts.push(`GSTIN ${scan.supplier_gstin}`);
+    if (scan?.total_amount !== null && scan?.total_amount !== undefined) metaParts.push(`Total INR ${scan.total_amount}`);
+    const metaSuffix = metaParts.length ? ` (${metaParts.join(', ')})` : '';
+
+    if (extractedItems === 0) {
+      hadWarn = true;
+      opProgress.step(
+        'extract',
+        'warn',
+        `Extracted 0 line items via ${engineLabel}${metaSuffix} - check photo sharpness or add manually`,
+        68,
+        'Extraction completed with 0 line items; reconciling...'
+      );
+      opProgress.notify(
+        'No line items extracted',
+        `${name} was read via ${engineLabel}, but 0 line items were found. Retake in brighter light or review manually.`,
+        'warn'
+      );
+    } else if (isLocalOcr) {
+      hadWarn = true;
+      const failPrefix = failedProviders.length ? `LLM providers unavailable (${failedProviders.join(', ')}) -> ` : 'LLM fallback triggered -> ';
+      opProgress.step(
+        'extract',
+        'warn',
+        `${failPrefix}extracted ${extractedItems} item(s) via ${engineLabel}${metaSuffix}`,
+        68,
+        `Extracted ${extractedItems} item(s) via local OCR fallback; saving...`
+      );
+      opProgress.notify(
+        'Extracted via local OCR fallback',
+        failedProviders.length
+          ? `Configured LLM provider(s) (${failedProviders.join(', ')}) failed; extracted ${extractedItems} item(s) using ${engineLabel}.`
+          : `Primary Vision LLM was unavailable; extracted ${extractedItems} item(s) using ${engineLabel}.`,
+        'warn'
+      );
+    } else if (fallbackUsed) {
+      const fromLabel = failedProviders.length ? `${failedProviders.join(', ')} -> ${scan.provider}` : `${scan.provider} fallback model`;
+      opProgress.step(
+        'extract',
+        'ok',
+        `Provider failover (${fromLabel}): extracted ${extractedItems} item(s) via ${engineLabel}${metaSuffix}`,
+        68,
+        `Extracted ${extractedItems} item(s) via fallback provider ${engineLabel}`
+      );
+      opProgress.notify(
+        'Fallback LLM provider succeeded',
+        `Automatically routed (${fromLabel}) and extracted ${extractedItems} item(s) via ${engineLabel}.`,
+        'info'
+      );
+    } else {
+      opProgress.step(
+        'extract',
+        'ok',
+        `Extracted ${extractedItems} item(s) via ${engineLabel}${metaSuffix}`,
+        68,
+        `Extracted ${extractedItems} item(s) via ${engineLabel}`
+      );
+    }
+    scanDbSaved = Boolean(scan && scan.id);
+    if (scanDbSaved) {
+      opProgress.step('scan_db', 'ok', `Saved scan record #${scan.id} in SQLite scan_extractions`, 76);
+    } else {
+      hadWarn = true;
+      opProgress.step('scan_db', 'warn', 'Scan extracted, but no SQLite scan_extractions ID was returned', 76);
+    }
+    detectDetail = `Extracted via ${engineLabel} (${extractedItems} item(s), saved to DB)`;
+    scanSummary = `Saved scan "${name}" to SQLite DB (${engineLabel}, ${extractedItems} item(s))`;
+  } catch (err) {
+    opProgress.stopTrickle();
+    scanError = err?.message || 'Scan extraction or database save failed.';
+    hadWarn = true;
+    opProgress.step('extract', 'warn', `LLM/scan endpoint failed (${scanError}); trying local OCR fallback...`, 52);
+    opProgress.step('scan_db', 'fail', `Could not save to scan_extractions DB: ${scanError}`, 58);
+    opProgress.notify('Scan DB save failed - trying local OCR', scanError, 'error');
+    try {
+      const detected = await api('/api/detect-kind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, content: base64, allow_ocr: true }),
+      });
+      if (detected && detected.kind) {
+        kind = detected.kind;
+        detectMethod = detected.method || 'content';
+        detectDetail = detected.detail || 'Detected from camera scan OCR fallback';
+      }
+      if (detected && detected.document_date) detectedDate = detected.document_date;
+      opProgress.step('extract', 'warn', `Fallback OCR detected ${kinds[kind] || kind} (${detectDetail})`, 66);
+    } catch (detErr) {
+      opProgress.step('extract', 'fail', `Fallback OCR also failed: ${detErr?.message || 'unreadable image'}`, 66);
+    }
+  } finally {
+    busy(false);
+  }
+
+  state.files.push({ id: ++sequence, name, kind, content: base64, detectMethod, detectDetail, detectedDate });
+  const startInput = get('#start');
+  const endInput = get('#end');
+  if (detectedDate) {
+    if (startInput && !startInput.value) startInput.value = detectedDate;
+    if (endInput && (!endInput.value || detectedDate > endInput.value)) endInput.value = detectedDate;
+    if (startInput && startInput.value && detectedDate < startInput.value) startInput.value = detectedDate;
+  } else {
+    const today = new Date().toISOString().slice(0, 10);
+    if (startInput && !startInput.value) startInput.value = today;
+    if (endInput && !endInput.value) endInput.value = today;
+  }
+  changed(false);
+  renderFiles();
+
+  opProgress.step('reconcile', 'run', 'Reconciling stock balances & checking pack factors / duplicates...', 80, 'Reconciling scanned invoice against case...');
+  const ok = await run(undefined, { managed: true });
+  if (!ok) {
+    const errText = get('#notice')?.textContent || 'Could not reconcile scanned invoice.';
+    opProgress.step('reconcile', 'fail', `Reconciliation failed: ${errText}`, 85);
+    if (autoSave) opProgress.step('vault_db', 'fail', 'Skipped vault save because reconciliation failed.');
+    opProgress.finish(
+      'error',
+      `Scan added, but reconciliation failed: ${errText}`,
+      'Reconciliation failed after scan',
+      errText,
+      [{ label: 'Retry reconcile', onClick: () => run() }]
+    );
+    return;
+  }
+
+  const reviewCount = (state.report?.review || []).length;
+  const skuCount = (state.report?.stock || []).length;
+  if (reviewCount > 0) {
+    hadWarn = true;
+    opProgress.step('reconcile', 'warn', `Reconciled ${skuCount} SKU(s), ${reviewCount} item(s) flagged for review`, 90);
+  } else {
+    opProgress.step('reconcile', 'ok', `Reconciled ${skuCount} SKU(s) with 0 review issues`, 90);
+  }
+
+  if (autoSave) {
+    opProgress.step('vault_db', 'run', 'Sealing version and saving to SQLite Vault DB...', 95, 'Saving sealed version to Vault DB...');
+    if (!get('#case-title').value.trim()) get('#case-title').value = 'Mobile scanned invoices';
+    const saveRes = await saveCase({ managed: true });
+    if (!saveRes.ok) {
+      opProgress.step('vault_db', 'fail', `Could not save to Vault DB: ${saveRes.error}`);
+      opProgress.finish(
+        'error',
+        `Extracted "${name}", but could not save to Vault DB: ${saveRes.error}`,
+        'Could not save to Vault DB',
+        saveRes.error,
+        [{ label: 'Retry save to DB', onClick: () => saveCase() }]
+      );
+      return;
+    }
+    const vText = saveRes.created
+      ? `Sealed Version ${saveRes.version} saved in Vault DB (${saveRes.seal.slice(0, 12)})`
+      : `Version ${saveRes.version} already up to date in Vault DB`;
+    opProgress.step('vault_db', 'ok', vText, 100);
+    if (hadWarn || !scanDbSaved) {
+      opProgress.finish(
+        'warn',
+        `Saved "${name}" with warnings (${extractedItems} item(s), ${reviewCount} review item(s)). ${vText}.`,
+        'Scan saved with warnings',
+        `${engineLabel}: ${extractedItems} item(s), ${reviewCount} review item(s).`
+      );
+    } else {
+      opProgress.finish(
+        'ok',
+        `All done: extracted ${extractedItems} item(s) via ${engineLabel} and saved ${vText}.`,
+        'Scan extracted and saved',
+        `${name}: ${extractedItems} item(s) extracted via ${engineLabel} and sealed in DB.`
+      );
+    }
+  } else {
+    const finalMsg = scanSummary || `Scanned "${name}" (${kinds[kind] || kind}) with OCR and AI matching.`;
+    showNotice(finalMsg);
+    if (hadWarn || !scanDbSaved) {
+      opProgress.finish(
+        'warn',
+        `${finalMsg} (${reviewCount} item(s) need review; Vault auto-save is off).`,
+        'Scan completed with warnings',
+        scanError || `${extractedItems} item(s) extracted, ${reviewCount} review item(s).`,
+        [{ label: 'Save to Vault DB', onClick: () => saveCase() }]
+      );
+    } else {
+      opProgress.finish(
+        'ok',
+        `${finalMsg} Reconciled ${skuCount} SKU(s).`,
+        'Scan extracted successfully',
+        `${name}: ${extractedItems} item(s) via ${engineLabel}.`
+      );
+    }
+  }
+}
+
+get('#scan-camera-btn')?.addEventListener('click', () => {
+  if (state.busy) return;
+  if (window.StockProofAndroid && typeof window.StockProofAndroid.openCameraScan === 'function') {
+    window.StockProofAndroid.openCameraScan('claim');
+  } else {
+    get('#camera-capture-input')?.click();
+  }
+});
+
+get('#camera-capture-input')?.addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file || state.busy) return;
+  if (file.size > 6 * 1024 * 1024) {
+    const msg = 'Scanned photo must be no larger than 6 MB.';
+    showNotice(msg, true);
+    opProgress.notify('Photo too large', msg, 'error');
+    return;
+  }
+  try {
+    const b64 = await readFile(file);
+    await ingestScannedPhoto(file.name || `scan-${Date.now()}.jpg`, b64);
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not read photo', error.message, 'error');
+  }
+});
+
+window.__spOnCameraScan = (name, base64, target) => {
+  if (target === 'ledger' && typeof window.__spLedgerReceiveScan === 'function') {
+    window.__spLedgerReceiveScan(name, base64);
+    return;
+  }
+  ingestScannedPhoto(name, base64);
+};
 
 const dropzone = get('#file-dropzone');
 if (dropzone) {
@@ -1466,8 +2060,8 @@ window.loadLedgerIntoWorkspace = async function loadLedgerIntoWorkspace(data) {
     showNotice('This shop has no ledger documents to reconcile.', true);
     return;
   }
-  if (data.files.length > 8) {
-    showNotice('Claim pack supports up to 8 files at once. Select a narrower date range or remove extra entries.', true);
+  if (data.files.length > 50) {
+    showNotice('Claim pack supports up to 50 files at once. Select a narrower date range or remove extra entries.', true);
     return;
   }
   resetReport();

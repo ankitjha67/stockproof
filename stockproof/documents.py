@@ -81,7 +81,7 @@ CSV_HEADER_ALIASES = {
     "supplier": "issuer", "vendor": "issuer", "party_name": "issuer", "store": "issuer", "merchant": "issuer",
     "bill_date": "date", "invoice_date": "date", "txn_date": "date", "movement_date": "date", "voucher_date": "date",
     "item_name": "item", "product": "item", "product_name": "item", "particulars": "item", "description": "item",
-    "qty": "quantity",
+    "qty": "quantity", "billed_qty": "quantity", "actual_qty": "quantity", "invoiced_qty": "quantity",
     "uom": "unit", "unit_name": "unit",
     "pack_size": "units_per_pack", "pack_factor": "units_per_pack", "per_pack": "units_per_pack",
     "rate": "unit_cost", "unit_price": "unit_cost", "cost_per_unit": "unit_cost", "price": "unit_cost",
@@ -364,13 +364,21 @@ def parse_columns(text):
         if len(cells) >= 4 and COST_CELL.fullmatch(cells[3]):
             return cells[0], cells[1], cells[2], "", cells[3]
         factor = _clean_factor_token(cells[3]) if len(cells) > 3 else ""
-        cost = cells[4] if len(cells) > 4 else ""
+        raw_cost = cells[4] if len(cells) > 4 else ""
+        cost = raw_cost if re.search(r"\d", raw_cost) else ""
         return cells[0], cells[1], cells[2], factor, cost
     match = NATURAL_ROW.fullmatch(" ".join(text.split()))
     if not match:
         return None
     item, qty, unit, phrased_factor, plain_factor, cost = match.groups()
     return item, qty, unit, phrased_factor or plain_factor or "", cost or ""
+
+
+def _split_metadata_segments(text):
+    parts = [p.strip() for p in re.split(r"\s{2,}|\s*\|\s*", text) if p.strip()]
+    if len(parts) > 1 and sum(bool(IDENTITY.match(p) or ISSUER.match(p) or DATE.match(p)) for p in parts) >= 2:
+        return parts
+    return [text]
 
 
 def parse_text(document, lines):
@@ -381,45 +389,47 @@ def parse_text(document, lines):
         if line.reader == "Line truncated over 500 characters":
             document.issues.append(("This line is longer than 500 characters and was not read. Split the source into normal rows.", line))
             continue
-        text = unicodedata.normalize("NFKC", line.text).strip()
+        raw_text = unicodedata.normalize("NFKC", line.text).strip()
         if line.confidence is not None and line.confidence < OCR_THRESHOLD:
             document.issues.append(("Low OCR confidence. Upload a clearer source before counting this line.", line))
             continue
         if line.reader == "RapidOCR two passes disagree":
             document.issues.append(("Two OCR reads of this line produced different numbers. Upload a clearer source before counting this line.", line))
             continue
-        if match := IDENTITY.match(text):
-            value = match[2].strip()
-            if document.reference and value.casefold() != document.reference.casefold():
-                raise DocumentError("Multiple document IDs appear in one file. Upload each document separately.")
-            document.reference = value
-        elif match := ISSUER.match(text):
-            value = match[2].strip()
-            if document.issuer and value.casefold() != document.issuer.casefold():
-                raise DocumentError("Multiple issuers appear in one file. Upload each document separately.")
-            document.issuer = value
-        elif match := DATE.match(text):
-            day = parse_date(match[1])
-        elif title_kind := next((kind for kind, title in TITLE_KINDS.items() if title.match(text)), None):
-            if title_kind != document.kind:
-                raise DocumentError("The source title conflicts with the selected document type.")
-            physical_return = physical_return or title_kind == "return"
-        elif TABLE_HEADER.match(text):
-            in_table = True
-        elif re.fullmatch(r"[-_= |]+", text):
-            continue
-        elif re.fullmatch(r"page\s+\d+(?:\s*(?:of|/)\s*\d+)?|continued(?:\s+on\s+next\s+page)?\.?", text, re.I):
-            continue
-        elif re.match(r"^(?:sub\s*total|total|grand total|notes?)\b", text, re.I):
-            in_table = False
-        elif in_table and (row := parse_columns(text)):
-            item, quantity, unit, factor, unit_cost = row
-            if day is None:
-                document.issues.append(("This row has no preceding document date.", line))
-            else:
-                document.rows.append(Movement(item, quantity, unit, factor, "", day, line, unit_cost))
-        elif in_table or re.search(r"\d\s+[a-z]+\s*$", text, re.I):
-            document.issues.append(("Could not read an item, quantity and unit from this line.", line))
+        segments = _split_metadata_segments(raw_text) if not in_table else [raw_text]
+        for text in segments:
+            if match := IDENTITY.match(text):
+                value = match[2].strip()
+                if document.reference and value.casefold() != document.reference.casefold():
+                    raise DocumentError("Multiple document IDs appear in one file. Upload each document separately.")
+                document.reference = value
+            elif match := ISSUER.match(text):
+                value = match[2].strip()
+                if document.issuer and value.casefold() != document.issuer.casefold():
+                    raise DocumentError("Multiple issuers appear in one file. Upload each document separately.")
+                document.issuer = value
+            elif match := DATE.match(text):
+                day = parse_date(match[1])
+            elif title_kind := next((kind for kind, title in TITLE_KINDS.items() if title.match(text)), None):
+                if title_kind != document.kind:
+                    raise DocumentError("The source title conflicts with the selected document type.")
+                physical_return = physical_return or title_kind == "return"
+            elif TABLE_HEADER.match(text):
+                in_table = True
+            elif re.fullmatch(r"[-_= |]+", text):
+                continue
+            elif re.fullmatch(r"page\s+\d+(?:\s*(?:of|/)\s*\d+)?|continued(?:\s+on\s+(?:next\s+)?page(?:\s+\d+)?)?\.?|.*\((?:continued|contd\.?)\)", text, re.I):
+                continue
+            elif re.match(r"^(?:sub\s*total|total|grand\s+total|taxable\s+(?:value|amount)|(?:cgst|sgst|igst)\b|net\s+(?:payable|amount)|amount\s+in\s+words|remarks?|declaration|terms?|notes?)\b", text, re.I):
+                in_table = False
+            elif in_table and (row := parse_columns(text)):
+                item, quantity, unit, factor, unit_cost = row
+                if day is None:
+                    document.issues.append(("This row has no preceding document date.", line))
+                else:
+                    document.rows.append(Movement(item, quantity, unit, factor, "", day, line, unit_cost))
+            elif in_table or re.search(r"\d\s+[a-z]+\s*$", text, re.I):
+                document.issues.append(("Could not read an item, quantity and unit from this line.", line))
 
     if document.kind == "return" and not physical_return:
         raise DocumentError("Return papers must identify a physical supplier return. A credit note alone is insufficient.")
@@ -503,16 +513,104 @@ class PdfExtractor(Extractor):
         check_einvoice(document, qr_tokens_for(data, ".pdf"))
 
 
+def apply_llm_extraction_to_document(document, llm_res):
+    """Populate a Document from a verified Vision/Text LLM extraction without weakening validation."""
+    ext = (llm_res or {}).get("extracted")
+    if not isinstance(ext, dict):
+        return False
+    provider = llm_res.get("provider") or "llm"
+    model = llm_res.get("model") or "vlm"
+    mode = llm_res.get("mode") or "vision+ocr"
+    doc_id = ext.get("document_id") or document.reference
+    issuer = ext.get("issuer") or document.issuer
+    doc_date_str = ext.get("document_date")
+    day = None
+    if doc_date_str:
+        try:
+            day = parse_date(doc_date_str)
+        except DocumentError:
+            day = None
+    items = ext.get("items") or []
+    if not doc_id or not issuer or not day or not items:
+        return False
+
+    recovered_rows = []
+    for idx, item in enumerate(items[:MAX_ROWS], start=1):
+        name = item.get("item") or ""
+        qty = item.get("quantity") or ""
+        unit = item.get("unit") or ""
+        if not name or not qty or not unit:
+            continue
+        excerpt = item.get("source_excerpt") or f"{name} | {qty} {unit}"
+        corroborated = bool(item.get("ocr_corroborated", False))
+        reader_trace = (
+            f"Vision LLM ({provider}:{model}, {mode}) + OCR corroborated"
+            if corroborated else
+            f"Vision LLM ({provider}:{model}, {mode}; OCR uncorroborated)"
+        )
+        src = SourceLine(
+            page=1,
+            line=idx,
+            text=excerpt[:500],
+            method=f"Vision LLM ({provider})",
+            confidence=item.get("confidence"),
+            reader=reader_trace,
+        )
+        recovered_rows.append(Movement(
+            item=name,
+            quantity=qty,
+            unit=unit,
+            factor=item.get("units_per_pack") or "",
+            sku=item.get("sku") or "",
+            day=day,
+            source=src,
+            unit_cost=item.get("unit_cost") or "",
+        ))
+    if not recovered_rows:
+        return False
+    document.reference = doc_id
+    document.issuer = issuer
+    document.rows = recovered_rows
+    document.issues = []
+    return True
+
+
+_LLM_DOC_CACHE = OrderedDict()
+
+
 class ImageOcrExtractor(Extractor):
     name = "image_ocr"
     extensions = frozenset({".png", ".jpg", ".jpeg"})
 
     def extract(self, document, data):
         suffix = PurePath(document.name).suffix.lower()
-        lines = text_lines(document.name, data, suffix)
-        if len(lines) > MAX_ROWS * 3:
-            raise DocumentError("This document has too many lines. Split the source into smaller files.")
-        parse_text(document, lines)
+        ocr_lines = []
+        local_error = None
+        try:
+            ocr_lines = text_lines(document.name, data, suffix)
+            if len(ocr_lines) > MAX_ROWS * 3:
+                raise DocumentError("This document has too many lines. Split the source into smaller files.")
+            parse_text(document, ocr_lines)
+        except DocumentError as exc:
+            local_error = exc
+
+        use_llm = os.environ.get("STOCKPROOF_OCR_LLM_FALLBACK") == "1"
+        needs_llm = local_error is not None or not document.rows or bool(document.issues)
+        if use_llm and needs_llm:
+            from .llm_vision import extract_scan_with_llm
+
+            ocr_text = "\n".join(line.text for line in ocr_lines)
+            cache_key = (hashlib.sha256(data).hexdigest(), suffix) if _cache_enabled() else None
+            llm_res = _cache_get(_LLM_DOC_CACHE, cache_key) if cache_key is not None else None
+            if llm_res is None:
+                llm_res = extract_scan_with_llm(document.name, data, ocr_text=ocr_text)
+                if cache_key is not None and llm_res and llm_res.get("extracted"):
+                    _cache_put(_LLM_DOC_CACHE, cache_key, llm_res)
+            if llm_res and llm_res.get("extracted") and apply_llm_extraction_to_document(document, llm_res):
+                local_error = None
+
+        if local_error is not None:
+            raise local_error
         check_einvoice(document, qr_tokens_for(data, suffix))
 
 

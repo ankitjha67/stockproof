@@ -14,8 +14,9 @@ from pathlib import Path
 from threading import BoundedSemaphore
 from urllib.parse import parse_qs, quote, urlsplit
 
-from .documents import DocumentError, MAX_FILE_BYTES, check_upload, detect_document_kind
+from .documents import DocumentError, MAX_FILE_BYTES, check_upload, detect_document_kind, parse_document
 from .gstr2b import validate_gstr2b_upload
+from .llm_vision import extract_scan_with_llm, llm_status, load_local_dotenv, probe_all_providers
 from .reconcile import reconcile
 from .store import CaseNotFound, Vault, format_stock_schedule_csv
 
@@ -23,9 +24,9 @@ from .store import CaseNotFound, Vault, format_stock_schedule_csv
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 FIXTURES = ROOT / "fixtures"
-MAX_FILES = 8
-MAX_REQUEST = 26 * 1024 * 1024
-MAX_TOTAL = 18 * 1024 * 1024
+MAX_FILES = 50
+MAX_REQUEST = 115 * 1024 * 1024
+MAX_TOTAL = 80 * 1024 * 1024
 MAX_VERIFY = 4 * 1024 * 1024
 WORKERS = BoundedSemaphore(2)
 CASE_PATH = re.compile(r"/api/cases/([0-9a-f]{32})(?:/(versions)/([1-9]\d{0,2})|/(shares|consents)(?:/([0-9a-f]{32}))?|/(diff|bundle))?")
@@ -54,7 +55,7 @@ def parse_request(payload):
         raise DocumentError("Send a reconciliation request object.")
     files = payload.get("files")
     if not isinstance(files, list) or not 1 <= len(files) <= MAX_FILES:
-        raise DocumentError("Add between one and eight documents.")
+        raise DocumentError(f"Add between 1 and {MAX_FILES} documents.")
     if not isinstance(payload.get("coverage_attested"), bool):
         raise DocumentError("Specify whether the movement records cover the selected dates.")
     if not all(isinstance(payload.get(key), str) and len(payload[key]) <= 16 for key in ("start", "end")):
@@ -84,7 +85,7 @@ def parse_request(payload):
         uploads.append((name, kind, raw))
         total += len(raw)
         if total > MAX_TOTAL:
-            raise DocumentError("Use at most 18 MB of documents in one report.")
+            raise DocumentError("Use at most 80 MB of documents in one report.")
     gstr2b = None
     if payload.get("gstr2b") is not None:
         g = payload["gstr2b"]
@@ -100,7 +101,7 @@ def parse_request(payload):
         validate_gstr2b_upload(g.get("name"), g_raw)
         total += len(g_raw)
         if total > MAX_TOTAL:
-            raise DocumentError("Use at most 18 MB of documents in one report.")
+            raise DocumentError("Use at most 80 MB of documents in one report.")
         gstr2b = (g["name"], g_raw)
     return uploads, {"catalog": payload.get("catalog"), "start": payload["start"], "end": payload["end"],
                      "coverage_attested": payload["coverage_attested"], "overrides": overrides, "salvage": salvage,
@@ -211,6 +212,10 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(lambda: self.vault().lookup_seal(match.group(1)))
         elif path == "/api/vault/health":
             self.guarded(lambda: self.vault().integrity_check())
+        elif path == "/api/llm/status":
+            self.guarded(llm_status)
+        elif path == "/api/scans":
+            self.guarded(lambda: {"scans": self.vault().list_scan_extractions(), "llm": llm_status()})
         elif path == "/api/vault/backup":
             self.download_vault_backup()
         elif path == "/api/broker/summary":
@@ -580,12 +585,154 @@ class Handler(BaseHTTPRequestHandler):
             "surveyor_comments": unpacked["surveyor_comments"],
         }
 
+    def ingest_scan_handler(self):
+        vault = self.vault()
+        payload = self.body(MAX_REQUEST)
+        if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
+            raise DocumentError("Send a file name and base64 content to extract and store a scan.")
+        encoded = payload["content"]
+        if len(encoded) > (MAX_FILE_BYTES * 4 // 3) + 4:
+            raise DocumentError("Each scanned file must be no larger than 6 MB.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error) as exc:
+            raise DocumentError("Could not decode the scanned file. Capture it again.") from exc
+        name = payload.get("name") or "scan.jpg"
+        detected = detect_document_kind(name, raw, allow_ocr=True)
+        kind_hint = payload.get("kind")
+        kind = kind_hint if kind_hint in {"opening", "invoice", "sale", "return"} else (detected.get("kind") or "invoice")
+        check_upload(name, kind, raw)
+
+        # Stage 1: Deterministic local two-pass RapidOCR + e-invoice QR + Indian GST parser
+        local_doc = None
+        local_error = None
+        try:
+            local_doc = parse_document(name, kind, raw)
+        except DocumentError as exc:
+            local_error = str(exc)
+
+        ocr_lines = []
+        local_items = []
+        if local_doc is not None:
+            for row in local_doc.rows:
+                ocr_lines.append(row.source.text)
+                local_items.append({
+                    "item": row.item,
+                    "sku": row.sku,
+                    "hsn": "",
+                    "quantity": row.quantity,
+                    "unit": row.unit,
+                    "units_per_pack": row.factor,
+                    "unit_cost": row.unit_cost,
+                    "line_total": None,
+                    "source_excerpt": row.source.text,
+                    "confidence": row.source.confidence,
+                    "ocr_corroborated": True,
+                })
+            for _, issue_line in local_doc.issues:
+                if issue_line and issue_line.text:
+                    ocr_lines.append(issue_line.text)
+        ocr_text = "\n".join(ocr_lines)
+
+        local_extracted = {
+            "document_kind": kind,
+            "document_id": local_doc.reference if local_doc else "",
+            "document_date": detected.get("document_date") or (
+                local_doc.rows[0].day.isoformat() if local_doc and local_doc.rows else None
+            ),
+            "issuer": local_doc.issuer if local_doc else "",
+            "issuer_gstin": (local_doc.einvoice or {}).get("seller_gstin", "") if local_doc else "",
+            "buyer_name": "",
+            "buyer_gstin": "",
+            "invoice_total": (local_doc.einvoice or {}).get("total_value") if local_doc else None,
+            "taxable_value": None,
+            "tax_amount": None,
+            "payment_terms": "",
+            "notes": local_error or "",
+            "einvoice": local_doc.einvoice if local_doc else None,
+            "items": local_items,
+        }
+
+        # Stage 2: Multi-tier Vision + Text LLM cascade (primary Vision -> secondary Vision -> Text+OCR -> Local OCR)
+        provider = "local_ocr_only"
+        model = "RapidOCR-two-pass + ZBar-QR"
+        extracted = local_extracted
+        llm_error = None
+        llm_fallback_used = False
+        failed_providers = []
+        fallback_chain = [{
+            "tier": "local_ocr",
+            "provider": "local",
+            "model": "RapidOCR-two-pass + ZBar-QR",
+            "mode": "local_ocr",
+            "ok": local_doc is not None and len(local_items) > 0,
+            "items": len(local_items),
+            "error": local_error,
+        }]
+        if payload.get("allow_llm", True) is not False:
+            try:
+                llm_res = extract_scan_with_llm(name, raw, ocr_text=ocr_text)
+                if llm_res is not None:
+                    fallback_chain.extend(llm_res.get("fallback_chain") or [])
+                    llm_fallback_used = bool(llm_res.get("fallback_used"))
+                    failed_providers = list(llm_res.get("failed_providers") or [])
+                    if llm_res.get("extracted"):
+                        provider = llm_res["provider"]
+                        model = llm_res["model"]
+                        merged = dict(llm_res["extracted"])
+                        merged["einvoice"] = local_extracted.get("einvoice")
+                        if not merged.get("items") and local_items:
+                            merged["items"] = local_items
+                        if not merged.get("document_id") and local_extracted["document_id"]:
+                            merged["document_id"] = local_extracted["document_id"]
+                        if not merged.get("document_date") and local_extracted["document_date"]:
+                            merged["document_date"] = local_extracted["document_date"]
+                        if not merged.get("issuer") and local_extracted["issuer"]:
+                            merged["issuer"] = local_extracted["issuer"]
+                        extracted = merged
+                        kind = extracted.get("document_kind") or kind
+                    else:
+                        llm_fallback_used = True
+                        failed_providers = list(dict.fromkeys(
+                            c["provider"] for c in (llm_res.get("fallback_chain") or []) if not c.get("ok") and c.get("provider")
+                        ))
+                        llm_error = llm_res.get("error")
+            except Exception as exc:
+                llm_fallback_used = True
+                llm_error = str(exc)[:200]
+
+        extracted["fallback_chain"] = fallback_chain
+        saved = vault.save_scan_extraction(name, raw, kind, provider, model, extracted, ocr_text=ocr_text)
+        return {
+            "scan": saved,
+            "detected": detected,
+            "llm": llm_status(),
+            "llm_error": llm_error,
+            "fallback_used": llm_fallback_used,
+            "failed_providers": failed_providers,
+            "fallback_chain": fallback_chain,
+            "local_rows": len(local_items),
+        }
+
+    def probe_llm_handler(self):
+        payload = self.body(MAX_VERIFY) if int(self.headers.get("Content-Length", "0") or "0") > 0 else {}
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a JSON object for LLM probe.")
+        provider = payload.get("provider")
+        if provider is not None and not isinstance(provider, str):
+            raise DocumentError("Provider filter must be a string.")
+        return probe_all_providers(provider_filter=provider)
+
     def do_POST(self):
         path, _ = self.parsed_path()
         if path == "/api/reconcile":
             self.guarded(lambda: decode_request(self.body(MAX_REQUEST)), heavy=True)
         elif path == "/api/detect-kind":
             self.detect_kind_route()
+        elif path == "/api/scans":
+            self.guarded(self.ingest_scan_handler, heavy=True)
+        elif path == "/api/llm/probe":
+            self.guarded(self.probe_llm_handler, heavy=True)
         elif path == "/api/cases":
             self.guarded(self.save_case, heavy=True)
         elif match := CASE_PATH.fullmatch(path):
@@ -872,7 +1019,51 @@ def _cli_backup(argv):
     return 0
 
 
+def _cli_llm_probe(argv):
+    parser = argparse.ArgumentParser(
+        prog="python -m stockproof llm-probe",
+        description="Ping configured LLM provider API keys, list live available Vision/Text models, and optionally test extracting a scan.",
+    )
+    parser.add_argument("--provider", default=None, help="Filter to one provider (e.g. nvidia, groq, gemini, openrouter, openai, local).")
+    parser.add_argument("--test-file", type=Path, default=None, help="Optional invoice image/PDF to run live extraction against.")
+    parser.add_argument("--json", action="store_true", dest="as_json")
+    args = parser.parse_args(argv)
+    load_local_dotenv()
+    probe = probe_all_providers(provider_filter=args.provider)
+    test_result = None
+    if args.test_file:
+        raw = _read_bounded(args.test_file, MAX_FILE_BYTES, f"Test file {args.test_file.name}")
+        ocr_text = ""
+        try:
+            doc = parse_document(args.test_file.name, "invoice", raw)
+            ocr_text = "\n".join(r.source.text for r in doc.rows)
+        except DocumentError:
+            ocr_text = ""
+        test_result = extract_scan_with_llm(args.test_file.name, raw, ocr_text=ocr_text, provider_filter=args.provider)
+    if args.as_json:
+        print(json.dumps({"probe": probe, "test_result": test_result}, indent=2))
+    else:
+        print(f"Configured providers: {probe['configured_count']} (healthy: {probe['healthy_count']})")
+        for p in probe["providers"]:
+            state = "OK" if p["ok"] else f"ERROR ({p['error']})"
+            print(f"- {p['name']} [{p['provider']}]: {state} / {p['latency_ms']} ms / {p['total_models']} models")
+            if p["ok"]:
+                print(f"  Selected vision: {p['selected_vision']}")
+                print(f"  Selected text:   {p['selected_text']}")
+                if p["vision_models"]:
+                    print(f"  Vision models:   {', '.join(p['vision_models'][:8])}")
+        if test_result:
+            ext = test_result["extracted"]
+            print(f"\nLive extraction [{test_result['provider']}:{test_result['model']} / {test_result.get('mode')} / {test_result['latency_ms']} ms]:")
+            print(f"  Document: {ext['document_id']} / Date: {ext['document_date']} / Issuer: {ext['issuer']} ({ext['issuer_gstin']})")
+            print(f"  Items ({len(ext['items'])}):")
+            for it in ext["items"]:
+                print(f"   * {it['item']} | qty={it['quantity']} {it['unit']} x {it['units_per_pack'] or '1'} | rate={it['unit_cost']} | ocr_ok={it['ocr_corroborated']}")
+    return 0 if probe["healthy_count"] > 0 else 2
+
+
 def main(argv=None):
+    load_local_dotenv()
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list[:1] == ["verify"]:
         raise SystemExit(_cli_verify(args_list[1:]))
@@ -882,11 +1073,14 @@ def main(argv=None):
         raise SystemExit(_cli_audit(args_list[1:]))
     if args_list[:1] == ["backup"]:
         raise SystemExit(_cli_backup(args_list[1:]))
+    if args_list[:1] == ["llm-probe"]:
+        raise SystemExit(_cli_llm_probe(args_list[1:]))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8780)
     parser.add_argument("--database", type=Path, default=ROOT.parent / ".runtime" / "stockproof.sqlite3",
                         help="SQLite file for saved cases. It stays on this device.")
     args = parser.parse_args(args_list)
+    os.environ.setdefault("STOCKPROOF_OCR_LLM_FALLBACK", "1")
     args.database.parent.mkdir(parents=True, exist_ok=True)
     with StockProofServer(("127.0.0.1", args.port), Handler) as server:
         server.vault = Vault(args.database)

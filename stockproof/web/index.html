@@ -28,6 +28,26 @@
       <div class="hero-actions"><button id="load-demo" type="button" class="demo-button">Load sample case</button><button id="new-case" type="button" class="quiet-light">New case</button></div>
     </section>
 
+    <section id="op-progress" class="op-progress" aria-live="polite" hidden>
+      <div class="op-head">
+        <div class="op-head-left">
+          <strong id="op-title">Working</strong>
+          <span id="op-state-pill" class="pill">Running</span>
+        </div>
+        <div class="op-head-right">
+          <span id="op-timer" class="small">0.0s</span>
+          <span id="op-percent" class="op-percent">0%</span>
+          <button id="op-dismiss" type="button" class="text-button">Dismiss</button>
+        </div>
+      </div>
+      <div class="op-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="op-title">
+        <div id="op-bar-fill" class="op-bar-fill" style="width:0%"></div>
+      </div>
+      <p id="op-stage" class="op-stage small"></p>
+      <ul id="op-steps" class="op-steps" aria-label="Operation stages"></ul>
+      <div id="op-actions" class="source-actions" hidden></div>
+    </section>
+
     <div id="notice" role="status" class="notice" hidden></div>
     <div class="workspace">
       <section class="panel inputs" id="documents" aria-labelledby="documents-title">
@@ -38,7 +58,12 @@
             <div id="file-dropzone" class="dropzone">
               <label for="add-files" class="add-label">Add documents</label>
               <input type="file" id="add-files" multiple accept=".csv,.txt,.pdf,.png,.jpg,.jpeg" aria-describedby="formats">
-              <p class="small" id="formats">Drop CSV, TXT, PDF, PNG or JPEG files here, or browse (up to 8 files).</p>
+              <div class="source-actions" style="margin-top:8px;">
+                <input type="file" id="camera-capture-input" accept="image/*" capture="environment" aria-label="Capture invoice photo with camera" hidden>
+                <button id="scan-camera-btn" type="button" class="secondary">Scan invoice (Camera)</button>
+              </div>
+              <label class="checkbox" style="margin:8px 0 2px;"><input type="checkbox" id="auto-save-scan" checked> Auto-save scanned invoices into SQLite vault DB after OCR and AI matching.</label>
+              <p class="small" id="formats">Drop CSV, TXT, PDF, PNG or JPEG files here, browse, or scan directly with camera (up to 50 files).</p>
             </div>
             <ul id="files" class="file-list" aria-label="Selected case documents"></ul>
             <div class="date-grid">
@@ -124,5 +149,6 @@
     <div id="source-dialog-body"></div>
     <button id="source-download" type="button" class="secondary">Download original</button>
   </dialog>
+  <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

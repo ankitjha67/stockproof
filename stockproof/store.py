@@ -26,11 +26,14 @@ from .redact import redact_pii
 
 
 SEAL_SCHEMA = 1
-MAX_BUNDLE_ENTRIES = 32
+MAX_BUNDLE_FILES = 50
+MAX_BUNDLE_ENTRIES = 80
+MAX_BUNDLE_UNCOMPRESSED = 96 * 1024 * 1024
 MAX_VERIFY_BYTES = 4 * 1024 * 1024
 MAX_IMPORTED_COMMENTS = 200
 MAX_CASES = 100
 MAX_VERSIONS = 50
+MAX_SCAN_EXTRACTIONS = 500
 ACTOR = "local-owner"
 CASE_ID = re.compile(r"[0-9a-f]{32}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -89,6 +92,13 @@ CREATE TABLE IF NOT EXISTS consents (
     purpose TEXT NOT NULL, notice_version TEXT NOT NULL, granted_by TEXT NOT NULL,
     granted_at TEXT NOT NULL, withdrawn_at TEXT);
 CREATE INDEX IF NOT EXISTS consents_by_subject ON consents(subject_id, granted_at);
+CREATE TABLE IF NOT EXISTS scan_extractions (
+    id TEXT PRIMARY KEY, file_hash TEXT NOT NULL, file_name TEXT NOT NULL,
+    document_kind TEXT NOT NULL, document_id TEXT NOT NULL, document_date TEXT,
+    issuer TEXT NOT NULL, issuer_gstin TEXT NOT NULL, buyer_name TEXT NOT NULL,
+    invoice_total REAL, provider TEXT NOT NULL, model TEXT NOT NULL,
+    extracted_json TEXT NOT NULL, ocr_text TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS scans_by_created ON scan_extractions(created_at DESC);
 """
 
 
@@ -634,8 +644,8 @@ class Vault:
 
     @staticmethod
     def _bundle_entry_names(input_files):
-        if not isinstance(input_files, list) or not 1 <= len(input_files) <= 8:
-            raise DocumentError("The sealed inputs must list 1 to 8 source files.")
+        if not isinstance(input_files, list) or not 1 <= len(input_files) <= MAX_BUNDLE_FILES:
+            raise DocumentError(f"The sealed inputs must list 1 to {MAX_BUNDLE_FILES} source files.")
         used = set()
         mapped = []
         for idx, file in enumerate(input_files, start=1):
@@ -761,8 +771,8 @@ class Vault:
                 if len(infos) > MAX_BUNDLE_ENTRIES:
                     raise DocumentError(f"Evidence bundles may contain at most {MAX_BUNDLE_ENTRIES} files.")
                 total_uncompressed = sum(info.file_size for info in infos)
-                if total_uncompressed > 26 * 1024 * 1024:
-                    raise DocumentError("Evidence bundle exceeds the 26 MB uncompressed limit.")
+                if total_uncompressed > MAX_BUNDLE_UNCOMPRESSED:
+                    raise DocumentError("Evidence bundle exceeds the 96 MB uncompressed limit.")
                 seen_names = set()
                 for info in infos:
                     parts = PurePath(info.filename.replace("\\", "/")).parts
@@ -824,8 +834,8 @@ class Vault:
             seal_block = export["seal"]
             inputs = seal_block["inputs"]
             input_files = inputs["files"]
-            if not 1 <= len(input_files) <= 8:
-                raise DocumentError("Imported bundles must contain 1 to 8 source files.")
+            if not 1 <= len(input_files) <= MAX_BUNDLE_FILES:
+                raise DocumentError(f"Imported bundles must contain 1 to {MAX_BUNDLE_FILES} source files.")
             mapped = self._bundle_entry_names(input_files)
             files = []
             for meta, (arc_name, _) in zip(input_files, mapped):
@@ -1215,6 +1225,7 @@ class Vault:
             if isinstance(parsed.get("gstr2b"), dict) and parsed["gstr2b"].get("hash"):
                 kept.add(parsed["gstr2b"]["hash"])
         kept |= {e["file_hash"] for e in db.execute("SELECT file_hash FROM ledger_entries").fetchall()}
+        kept |= {s["file_hash"] for s in db.execute("SELECT file_hash FROM scan_extractions").fetchall()}
         for row in db.execute("SELECT hash FROM blobs").fetchall():
             if row["hash"] not in kept:
                 db.execute("DELETE FROM blobs WHERE hash = ?", (row["hash"],))
@@ -1804,6 +1815,8 @@ class Vault:
 
             for row in db.execute("SELECT file_hash FROM ledger_entries"):
                 referenced_hashes.add(row["file_hash"])
+            for row in db.execute("SELECT file_hash FROM scan_extractions"):
+                referenced_hashes.add(row["file_hash"])
 
             stored_hashes = set()
             blobs_checked = 0
@@ -1827,3 +1840,90 @@ class Vault:
             "shops": shops_count,
             "problems": problems,
         }
+
+    def save_scan_extraction(self, name, raw_bytes, kind, provider, model, extracted, ocr_text=""):
+        """Persist a camera/document scan's raw bytes and full Vision LLM + OCR extraction into SQLite."""
+        check_upload(name, kind, raw_bytes)
+        file_hash = hashlib.sha256(raw_bytes).hexdigest()
+        scan_id = uuid.uuid4().hex
+        created = now()
+        ext = plain(extracted) if isinstance(extracted, dict) else {}
+        doc_id = str(ext.get("document_id") or "")[:64]
+        doc_date = ext.get("document_date")
+        if doc_date is not None:
+            doc_date = str(doc_date)[:20]
+        issuer = str(ext.get("issuer") or "")[:120]
+        issuer_gstin = str(ext.get("issuer_gstin") or "")[:32]
+        buyer_name = str(ext.get("buyer_name") or "")[:120]
+        inv_total = ext.get("invoice_total")
+        if not isinstance(inv_total, (int, float)) or isinstance(inv_total, bool):
+            inv_total = None
+        safe_ocr = str(ocr_text or "")[:16000]
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            count = db.execute("SELECT COUNT(*) FROM scan_extractions").fetchone()[0]
+            if count >= MAX_SCAN_EXTRACTIONS:
+                oldest = db.execute(
+                    "SELECT id FROM scan_extractions ORDER BY created_at ASC LIMIT ?",
+                    (count - MAX_SCAN_EXTRACTIONS + 1,),
+                ).fetchall()
+                for row in oldest:
+                    db.execute("DELETE FROM scan_extractions WHERE id = ?", (row["id"],))
+            db.execute("INSERT OR IGNORE INTO blobs VALUES (?,?,?)", (file_hash, len(raw_bytes), raw_bytes))
+            db.execute(
+                "INSERT INTO scan_extractions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    scan_id, file_hash, name, kind, doc_id, doc_date, issuer, issuer_gstin,
+                    buyer_name, inv_total, str(provider)[:40], str(model)[:80],
+                    canonical(ext).decode(), safe_ocr, created,
+                ),
+            )
+            self.log(db, scan_id, "scan_extracted", {
+                "file_hash": file_hash, "kind": kind, "provider": str(provider)[:40],
+                "items": len(ext.get("items") or []),
+            })
+        return {
+            "id": scan_id,
+            "file_hash": file_hash,
+            "file_name": name,
+            "document_kind": kind,
+            "document_id": doc_id,
+            "document_date": doc_date,
+            "issuer": issuer,
+            "issuer_gstin": issuer_gstin,
+            "buyer_name": buyer_name,
+            "invoice_total": inv_total,
+            "provider": str(provider)[:40],
+            "model": str(model)[:80],
+            "item_count": len(ext.get("items") or []),
+            "extracted": ext,
+            "created_at": created,
+        }
+
+    def list_scan_extractions(self, limit=50):
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                "SELECT * FROM scan_extractions ORDER BY created_at DESC LIMIT ?",
+                (max(1, min(int(limit), 200)),),
+            ).fetchall()
+        out = []
+        for r in rows:
+            ext = json.loads(r["extracted_json"])
+            out.append({
+                "id": r["id"],
+                "file_hash": r["file_hash"],
+                "file_name": r["file_name"],
+                "document_kind": r["document_kind"],
+                "document_id": r["document_id"],
+                "document_date": r["document_date"],
+                "issuer": r["issuer"],
+                "issuer_gstin": r["issuer_gstin"],
+                "buyer_name": r["buyer_name"],
+                "invoice_total": r["invoice_total"],
+                "provider": r["provider"],
+                "model": r["model"],
+                "item_count": len(ext.get("items") or []),
+                "extracted": ext,
+                "created_at": r["created_at"],
+            })
+        return out
