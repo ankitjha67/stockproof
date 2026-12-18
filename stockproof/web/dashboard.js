@@ -49,6 +49,9 @@ function defaultAsOf(shop) {
 function refreshShops() {
   return dApi('GET', '/api/shops').then((d) => {
     D.shops = d.shops || [];
+    if (window.StockProofApp && typeof window.StockProofApp.refreshHistory === 'function') {
+      window.StockProofApp.refreshHistory();
+    }
   });
 }
 
@@ -972,13 +975,46 @@ function renderPosition(root) {
         noteLabel.append(noteIn);
         const saveBtn = dBtn('Remember for shop', null);
         saveBtn.type = 'submit';
-        mapForm.append(skuLabel, noteLabel, saveBtn);
+        const aiHint = dEl('p', 'small', '');
+        aiHint.hidden = true;
+        const aiLabel = window.StockProofI18n ? window.StockProofI18n.t('ai_suggest_btn', 'AI suggest SKU') : 'AI suggest SKU';
+        const aiBtn = dBtn(aiLabel, async () => {
+          aiBtn.disabled = true;
+          aiHint.hidden = false;
+          aiHint.textContent = 'Asking AI Copilot to match shorthand against shop catalog...';
+          try {
+            const lang = window.StockProofI18n ? window.StockProofI18n.getLanguage() : 'en-IN';
+            const allowLlm = window.StockProofApp && typeof window.StockProofApp.getPrefs === 'function'
+              ? Boolean(window.StockProofApp.getPrefs().allowLlm)
+              : true;
+            const res = await dApi('POST', '/api/llm/assist', {
+              mode: 'suggest_sku',
+              language: lang,
+              allow_llm: allowLlm,
+              review_item: r,
+              catalog_products: pos.catalog,
+            });
+            if (res.recommended_sku) {
+              skuSel.value = res.recommended_sku;
+              if (res.reason) noteIn.value = res.reason;
+              aiHint.textContent = `AI suggestion (${res.provider}:${res.model}): ${res.product_name} (${res.recommended_sku}) - ${res.reason}`;
+              if (window.StockProofVoice) window.StockProofVoice.speak(`${res.product_name}. ${res.reason}`, lang);
+            } else {
+              aiHint.textContent = `AI abstained: ${res.reason}`;
+            }
+          } catch (err) {
+            aiHint.textContent = err.message || 'AI suggestion unavailable.';
+          } finally {
+            aiBtn.disabled = false;
+          }
+        });
+        mapForm.append(skuLabel, noteLabel, saveBtn, aiBtn);
         mapForm.addEventListener('submit', (event) => {
           event.preventDefault();
           setDNotice('');
           dBusy(() => rememberShopAlias(D.current.id, r.item, skuSel.value, noteIn.value.trim(), true));
         });
-        card.append(mapForm);
+        card.append(mapForm, aiHint);
       }
       root.append(card);
     }
@@ -991,6 +1027,18 @@ function renderCoverCheck(root) {
   const headerRow = dEl('div', 'd-header');
   headerRow.append(dEl('h3', '', `Cover check as of ${cc.as_of}`));
   const coverActions = dEl('div', 'd-actions');
+  const aiBriefHost = dEl('div', 'ai-inline-brief');
+  aiBriefHost.id = 'd-cover-ai-brief';
+  aiBriefHost.hidden = true;
+  const aiCoverLabel = window.StockProofI18n ? window.StockProofI18n.t('ai_cover_btn', 'AI cover & stock brief') : 'AI cover & stock brief';
+  coverActions.append(dBtn(aiCoverLabel, () => {
+    if (typeof window.StockProofRequestAiBrief === 'function') {
+      window.StockProofRequestAiBrief('explain_cover', aiBriefHost, {
+        autoSpeak: true,
+        extra: { shop: D.current?.name, cover_check: cc },
+      });
+    }
+  }));
   if (typeof coverCheckCsv === 'function') {
     coverActions.append(dBtn('Export cover CSV', () => {
       const csv = coverCheckCsv(D.current, cc);
@@ -1020,7 +1068,7 @@ function renderCoverCheck(root) {
     }));
   }
   if (coverActions.childNodes.length) headerRow.append(coverActions);
-  root.append(headerRow);
+  root.append(headerRow, aiBriefHost);
   root.append(renderAsOfBar(cc.as_of, (date) => dBusy(() => loadCoverCheck(D.current.id, date)), D.current.id));
 
   const badgeMap = {
@@ -1174,8 +1222,11 @@ window.__spLedgerReceiveScan = async (name, base64) => {
     let providerLabel = 'local_ocr';
     let extractedItems = 0;
     let hadWarn = false;
+    const allowLlm = window.StockProofApp && typeof window.StockProofApp.getPrefs === 'function'
+      ? Boolean(window.StockProofApp.getPrefs().allowLlm)
+      : true;
     try {
-      const scanRes = await dApi('POST', '/api/scans', { name, content: base64, allow_llm: true });
+      const scanRes = await dApi('POST', '/api/scans', { name, content: base64, allow_llm: allowLlm });
       if (prog) prog.stopTrickle();
       if (scanRes && scanRes.scan) {
         if (scanRes.scan.document_kind) kind = scanRes.scan.document_kind;

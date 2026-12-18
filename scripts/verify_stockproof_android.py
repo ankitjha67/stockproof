@@ -410,10 +410,148 @@ def run_android_e2e():
             expect(dash.get_by_text("Verma General Store", exact=False).first).to_be_visible(timeout=15_000)
             print("[PASS] TC-10 M3/M4 Stock Ledger, Position checklist, Cover Check underinsured flip & Broker Overview")
 
+            # TC-12: Production App Shell - Mobile Bottom Nav, Subbar Quick Commands, Scans & AI Center, and Options Dialog
+            expect(page.locator("#mobile-bottom-nav")).to_be_visible()
+            page.locator("#mobile-bottom-nav button[data-view='scans']").click()
+            expect(page.locator("#ai-scans")).to_be_visible()
+            expect(page.locator("#claim-section")).to_be_hidden()
+            overflow_scans = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            assert overflow_scans <= 2, f"Overflow on Scans & AI view: {overflow_scans}px"
+
+            # Open Options dialog, pause LLM for deterministic offline scan test, verify compact density & subbar toggle
+            page.locator("#options-menu-btn").click()
+            expect(page.locator("#options-dialog")).to_be_visible()
+            page.locator("#opt-allow-llm").uncheck()
+            page.locator("#opt-auto-save").uncheck()
+            page.locator("#opt-table-density").select_option("compact")
+            assert page.evaluate("() => document.body.classList.contains('density-compact')") is True
+            capture_screen(serial, "09-mobile-options-dialog")
+            page.locator("#options-dialog").get_by_role("button", name="Close").click()
+
+            # Subbar quick command: Blank case + Audit vault
+            page.locator("#cmd-start-blank").click()
+            expect(page.locator("#file-count")).to_have_text("0 files")
+            page.locator("#cmd-audit-vault").click()
+            expect(page.locator("#op-progress")).to_contain_text("Intact:", timeout=15_000)
+
+            # Ingest simulated camera photo via window.__spOnCameraScan -> inspect, stage & delete from Scans & AI archive
+            ret_b64 = base64.b64encode((FIXTURES / "supplier-return.png").read_bytes()).decode("ascii")
+            page.evaluate("(b64) => window.__spOnCameraScan('mobile-return-scan.png', b64, 'claim')", ret_b64)
+            expect(page.locator("#op-progress")).to_contain_text("Saved scan", timeout=25_000)
+            page.locator("#mobile-bottom-nav button[data-view='scans']").click()
+            expect(page.locator("#scan-archive-count")).to_have_text("1 stored scan", timeout=10_000)
+            page.locator("#scan-archive-card").scroll_into_view_if_needed()
+            capture_screen(serial, "10-mobile-scans-ai-center")
+            page.locator("#scan-archive-body").get_by_role("button", name="Inspect scan mobile-return-scan.png").click()
+            expect(page.locator("#source-dialog")).to_be_visible()
+            expect(page.locator("#source-dialog-body")).to_contain_text("RET-982")
+            page.locator("#source-dialog button", has_text="Close").click()
+
+            page.locator("#cmd-start-blank").click()
+            expect(page.locator("#file-count")).to_have_text("0 files")
+            page.locator("#mobile-bottom-nav button[data-view='scans']").click()
+            page.locator("#scan-archive-body").get_by_role("button", name="Add scan mobile-return-scan.png to case").click()
+            expect(page.locator("#claim-section")).to_be_visible()
+            expect(page.locator("#file-count")).to_have_text("1 file")
+
+            # Verify Invoice & Photo History + Hybrid RAG tab on mobile bottom nav (photo thumbnail decode + RAG citations + 0px overflow)
+            page.locator("#mobile-bottom-nav button[data-view='history']").click()
+            expect(page.locator("#history-rag")).to_be_visible()
+            overflow_hist = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            assert overflow_hist <= 2, f"Overflow on History & RAG mobile view: {overflow_hist}px"
+            expect(page.locator("#hist-stat-photos")).to_have_text("1", timeout=10_000)
+            mob_photo = page.locator("#history-photo-gallery img").first
+            expect(mob_photo).to_be_visible(timeout=10_000)
+            assert mob_photo.evaluate("image => image.decode().then(() => image.naturalWidth > 0)")
+            page.locator("#rag-search-card .rag-sample-chip").first.click()
+            expect(page.locator("#rag-answer-box")).to_be_visible(timeout=15_000)
+            expect(page.locator("#rag-citations-grid .rag-cite-card").first).to_contain_text("RET-982", timeout=15_000)
+            overflow_after_rag = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            assert overflow_after_rag <= 2, f"Overflow after opening RAG answer box on mobile: {overflow_after_rag}px"
+            page.evaluate("() => { document.querySelector('#toast-stack')?.replaceChildren(); window.StockProofProgress?.hide(); window.scrollTo(0, 0); }")
+            time.sleep(0.4)
+            capture_screen(serial, "16-mobile-history-photos-rag")
+
+            page.locator("#mobile-bottom-nav button[data-view='scans']").click()
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.locator("#scan-archive-body").get_by_role("button", name="Delete scan mobile-return-scan.png").click()
+            expect(page.locator("#scan-archive-count")).to_have_text("0 stored scans", timeout=10_000)
+
+            # Verify dedicated Privacy and DPDP tab on mobile bottom nav (live redaction + seal probe + LLM consent + zero overflow)
+            page.locator("#mobile-bottom-nav button[data-view='privacy']").click()
+            expect(page.locator("#privacy-dpdp")).to_be_visible()
+            expect(page.locator("#claim-section")).to_be_hidden()
+            overflow_dpdp = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            assert overflow_dpdp <= 2, f"Overflow on Privacy & DPDP view: {overflow_dpdp}px"
+            page.locator("#dpdp-redact-run-btn").click()
+            expect(page.locator("#dpdp-redact-output")).to_contain_text("[REDACTED-GSTIN]", timeout=10_000)
+            expect(page.locator("#dpdp-redact-output")).to_contain_text("[REDACTED-ID]")
+            page.locator("#dpdp-seal-probe-btn").click()
+            expect(page.locator("#dpdp-seal-output")).to_contain_text('"registered":', timeout=10_000)
+            page.locator("#dpdp-withdraw-llm-btn").click()
+            expect(page.locator("#dpdp-llm-consent-pill")).to_contain_text("Withdrawn", timeout=10_000)
+            page.locator("#dpdp-grant-llm-btn").click()
+            expect(page.locator("#dpdp-llm-consent-pill")).to_contain_text("Consent active", timeout=10_000)
+            page.evaluate("() => { document.querySelector('#toast-stack')?.replaceChildren(); window.StockProofProgress?.hide(); window.scrollTo(0, 0); }")
+            time.sleep(0.4)
+            capture_screen(serial, "14-mobile-privacy-dpdp-center")
+
+            # Verify 13-language Indian UI, Native Android Voice TTS/STT bridge, Hands-free quick chip & AI Chat Copilot on OnePlus 9
+            app_bridge_caps = json.loads(page.evaluate("() => window.StockProofAndroid.getAppInfo()"))
+            assert app_bridge_caps.get("voice_tts") is True and app_bridge_caps.get("voice_stt") is True
+            assert app_bridge_caps.get("languages") == 13
+
+            page.locator("#options-menu-btn").click()
+            page.locator("#opt-allow-llm").uncheck()
+            page.locator("#options-dialog").get_by_role("button", name="Close").click()
+
+            page.locator("#mobile-bottom-nav button[data-view='all']").click()
+            page.locator("#load-demo").click()
+            expect(page.get_by_role("button", name="Cardamom Tea 250 g")).to_be_visible(timeout=25_000)
+            page.locator("#lang-select").select_option("hi-IN")
+            expect(page.locator("h1[data-i18n='hero_title']")).to_have_text("स्टॉक रिकंसिलिएशन")
+            overflow_hi = page.evaluate("() => document.documentElement.scrollWidth - window.innerWidth")
+            assert overflow_hi <= 2, f"Overflow on Hindi mobile layout: {overflow_hi}px"
+
+            page.locator("#chip-fetch-stock").click()
+            expect(page.locator("#ai-chat-dialog")).to_be_visible()
+            expect(page.locator("#chat-messages")).to_contain_text("TEA-250", timeout=15_000)
+            # Simulate hands-free speech query + native Android TTS speak + clean stop via StockProofVoice
+            page.evaluate("() => window.StockProofApp.askAi('Show items needing review', { fromVoice: true, forceOpen: true })")
+            expect(page.locator("#chat-messages")).to_contain_text("JH-BDL", timeout=15_000)
+            spoke_ok = page.evaluate("() => window.StockProofVoice.speak('स्टॉक संतुलन तैयार है', 'hi-IN')")
+            assert spoke_ok is True
+            time.sleep(0.4)
+            capture_screen(serial, "15-mobile-hindi-ai-chat-copilot")
+            page.evaluate("() => window.StockProofVoice.stopSpeaking()")
+            page.locator("#ai-chat-dialog").get_by_role("button", name="Close").click()
+            expect(page.locator("#ai-chat-dialog")).to_be_hidden()
+
+            page.locator("#options-menu-btn").click()
+            page.locator("#opt-reset-prefs").click()
+            page.locator("#options-dialog").get_by_role("button", name="Close").click()
+            assert page.evaluate("() => document.body.dataset.activeView") == "all"
+            expect(page.locator("h1[data-i18n='hero_title']")).to_have_text("Stock reconciliation")
+            print("[PASS] TC-12 Production App Shell: Mobile Nav, Scans & AI, Privacy & DPDP, 13-Language Voice & AI Chat Copilot")
+
             assert not js_errors, f"Uncaught JS page errors on Android WebView: {js_errors}"
             browser.close()
 
-        # TC-11: Native Android Exports + Share/Delete dialog, unsafe URLs, offline recovery, rotation, resume & logcat
+        # TC-11: Native Android Menu + Exports + Share/Delete dialog, unsafe URLs, offline recovery, rotation, resume & logcat
+        tap_text(serial, "Menu")
+        menu_xml = dump_ui_xml(serial)
+        assert (
+            "StockProof menu" in menu_xml
+            and "Section: Scans and AI center" in menu_xml
+            and "Section: History and RAG archive" in menu_xml
+            and "Section: Privacy and DPDP center" in menu_xml
+            and "AI Assistant (Voice and Chat)" in menu_xml
+            and "Language (13 Indian languages)" in menu_xml
+        ), "Native dark-cobalt Menu sheet did not open with History & RAG, AI Assistant & 13-language switcher"
+        capture_screen(serial, "11-native-app-menu")
+        tap_text(serial, "Section: Overview (All modules)")
+        time.sleep(0.5)
+
         tap_text(serial, "Exports")
         exp_xml = dump_ui_xml(serial)
         assert "Saved exports" in exp_xml, "Exports dialog did not open"

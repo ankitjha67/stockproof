@@ -6,26 +6,91 @@
   <meta name="theme-color" content="#0A0E1A">
   <title>StockProof | Stock reconciliation</title>
   <link rel="stylesheet" href="/styles.css">
+  <script src="/i18n.js" defer></script>
   <script src="/packet.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </head>
-<body>
+<body data-active-view="all">
   <header class="bar">
     <div class="shell bar-inner">
-      <a href="#top" class="brand">Stock<span>Proof</span></a>
-      <nav aria-label="Workspace"><a href="#documents">Documents</a><a href="#report">Reconciliation</a><a href="#vault">Saved cases</a><a href="#dashboard" id="nav-dashboard">Stock ledger</a></nav>
-      <span class="pill local">Local workspace</span>
+      <div class="brand-group">
+        <a href="#top" class="brand" id="brand-home">Stock<span>Proof</span></a>
+        <span class="brand-tag">Evidence Suite</span>
+      </div>
+      <nav class="app-menubar" aria-label="Workspace sections">
+        <button type="button" class="nav-tab active" data-view="all" data-i18n="nav_all" aria-current="page">Overview</button>
+        <button type="button" class="nav-tab" data-view="claim" data-i18n="nav_claim">Claim pack</button>
+        <button type="button" class="nav-tab" data-view="vault" data-i18n="nav_vault">Saved vault</button>
+        <button type="button" class="nav-tab" data-view="ledger" id="nav-dashboard" data-i18n="nav_ledger">Stock ledger</button>
+        <button type="button" class="nav-tab" data-view="scans" id="nav-scans" data-i18n="nav_scans">Scans and AI</button>
+        <button type="button" class="nav-tab" data-view="history" id="nav-history" data-i18n="nav_history">History and RAG</button>
+        <button type="button" class="nav-tab" data-view="privacy" id="nav-privacy" data-i18n="nav_privacy">Privacy and DPDP</button>
+      </nav>
+      <div class="bar-utils">
+        <select id="lang-select" class="sp-lang-select topbar-lang" aria-label="Select Indian language"></select>
+        <button type="button" id="ai-engine-pill" class="pill pill-btn" title="Open AI and OCR router status">AI: Checking</button>
+        <button type="button" id="topbar-mic-btn" class="topbar-opt topbar-mic-icon" title="Speak in your language to fetch results"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+        <button type="button" id="topbar-chat-btn" class="topbar-opt" data-i18n="btn_ai_chat" aria-haspopup="dialog">AI Chat</button>
+        <button type="button" id="topbar-scan-btn" class="topbar-cta" data-i18n="btn_quick_scan">Quick scan</button>
+        <button type="button" id="options-menu-btn" class="topbar-opt" data-i18n="btn_options" aria-haspopup="dialog">Options</button>
+      </div>
+    </div>
+    <div class="subbar" id="app-subbar">
+      <div class="shell subbar-inner">
+        <div class="subbar-status">
+          <span class="subbar-crumb" id="subbar-view-label">Section: Overview</span>
+          <span class="subbar-sep">/</span>
+          <span class="subbar-meta" id="subbar-meta">Local SQLite vault active</span>
+        </div>
+        <div class="subbar-actions" role="toolbar" aria-label="Quick workspace commands">
+          <button type="button" id="cmd-start-blank" class="cmd-btn">Blank case</button>
+          <button type="button" id="cmd-sample-case" class="cmd-btn">Sample data</button>
+          <button type="button" id="cmd-jump-verify" class="cmd-btn">Verify bundle</button>
+          <button type="button" id="cmd-audit-vault" class="cmd-btn">Audit vault</button>
+          <button type="button" id="cmd-probe-ai" class="cmd-btn">Test AI models</button>
+          <button type="button" id="cmd-history-rag" class="cmd-btn">Invoice &amp; photo RAG</button>
+          <button type="button" id="cmd-privacy-center" class="cmd-btn">DPDP and privacy</button>
+        </div>
+      </div>
     </div>
   </header>
+
   <main class="shell" id="top">
-    <section class="hero" aria-labelledby="page-title">
+    <section class="hero" id="app-hero" aria-labelledby="page-title">
       <div>
         <p class="eyebrow">Merchant insurance / Stock evidence</p>
-        <h1 id="page-title">Stock reconciliation</h1>
-        <p>Rebuild stock as of a selected date from purchase, sales and supplier return records.</p>
+        <h1 id="page-title" data-i18n="hero_title">Stock reconciliation</h1>
+        <p data-i18n="hero_sub">Rebuild stock as of a selected date from purchase, sales and supplier return records.</p>
       </div>
-      <div class="hero-actions"><button id="load-demo" type="button" class="demo-button">Load sample case</button><button id="new-case" type="button" class="quiet-light">New case</button></div>
+      <div class="hero-actions">
+        <button id="hero-scan-btn" type="button" class="quiet-light" data-i18n="btn_scan_doc">Scan document</button>
+        <button id="load-demo" type="button" class="demo-button" data-i18n="btn_load_sample">Load sample case</button>
+        <button id="new-case" type="button" class="quiet-light" data-i18n="btn_new_case">New case</button>
+      </div>
+    </section>
+
+    <section class="ai-voice-bar" id="ai-voice-bar" aria-label="Multilingual voice and AI quick fetch">
+      <div class="ai-voice-head">
+        <div>
+          <strong id="voice-bar-title" data-i18n="voice_head">Fetch all results by voice or one tap (no typing required)</strong>
+          <p class="small" id="voice-bar-sub" data-i18n="voice_sub">Tap Mic to ask in 13 Indian languages or tap any quick-fetch prompt below to hear and view grounded results.</p>
+        </div>
+        <div class="ai-voice-ctas">
+          <button type="button" id="voice-bar-mic-btn" class="topbar-cta" data-i18n="voice_mic_cta">Ask by Mic</button>
+          <button type="button" id="voice-bar-speak-btn" class="secondary" data-i18n="voice_speak_cta">Read report (Speaker)</button>
+          <button type="button" id="voice-bar-stop-btn" class="secondary" data-i18n="voice_stop_cta" hidden>Stop audio</button>
+          <button type="button" id="voice-bar-chat-btn" class="secondary" data-i18n="voice_chat_cta">Open AI Chat</button>
+        </div>
+      </div>
+      <div class="ai-chip-row" role="toolbar" aria-label="One-tap multilingual AI queries">
+        <button type="button" class="ai-query-chip" id="chip-fetch-stock" data-i18n="chip_stock">Fetch all SKU quantities</button>
+        <button type="button" class="ai-query-chip" id="chip-fetch-review" data-i18n="chip_review">Show items needing review</button>
+        <button type="button" class="ai-query-chip" id="chip-fetch-vault" data-i18n="chip_vault">Summarize saved cases &amp; scans</button>
+        <button type="button" class="ai-query-chip" id="chip-fetch-cover" data-i18n="chip_cover">Check shop insurance cover</button>
+        <button type="button" class="ai-query-chip" id="chip-fetch-history" data-i18n="chip_history">Search invoice &amp; photo history (RAG)</button>
+        <button type="button" class="ai-query-chip" id="chip-fetch-privacy" data-i18n="chip_privacy">Explain DPDP data safety</button>
+      </div>
     </section>
 
     <section id="op-progress" class="op-progress" aria-live="polite" hidden>
@@ -49,9 +114,10 @@
     </section>
 
     <div id="notice" role="status" class="notice" hidden></div>
-    <div class="workspace">
+
+    <div class="workspace app-section" id="claim-section" data-section="claim">
       <section class="panel inputs" id="documents" aria-labelledby="documents-title">
-        <div class="panel-title"><div><h2 id="documents-title">Case documents</h2><p id="case-label">Synthetic shop flood example</p></div><span id="file-count" class="pill">0 files</span></div>
+        <div class="panel-title"><div><h2 id="documents-title" data-i18n="sec_case_docs">Case documents</h2><p id="case-label">Synthetic shop flood example</p></div><span id="file-count" class="pill">0 files</span></div>
         <form id="reconcile-form">
           <fieldset id="case-controls">
             <label>Case title <input type="text" id="case-title" maxlength="120" required autocomplete="off"></label>
@@ -60,7 +126,7 @@
               <input type="file" id="add-files" multiple accept=".csv,.txt,.pdf,.png,.jpg,.jpeg" aria-describedby="formats">
               <div class="source-actions" style="margin-top:8px;">
                 <input type="file" id="camera-capture-input" accept="image/*" capture="environment" aria-label="Capture invoice photo with camera" hidden>
-                <button id="scan-camera-btn" type="button" class="secondary">Scan invoice (Camera)</button>
+                <button id="scan-camera-btn" type="button" class="secondary" data-i18n="btn_scan_camera">Scan invoice (Camera)</button>
               </div>
               <label class="checkbox" style="margin:8px 0 2px;"><input type="checkbox" id="auto-save-scan" checked> Auto-save scanned invoices into SQLite vault DB after OCR and AI matching.</label>
               <p class="small" id="formats">Drop CSV, TXT, PDF, PNG or JPEG files here, browse, or scan directly with camera (up to 50 files).</p>
@@ -92,7 +158,7 @@
                 <button id="clear-gstr2b" type="button" class="text-button" hidden>Clear GSTR-2B</button>
               </div>
             </details>
-            <button id="run" type="submit" class="primary">Reconcile stock</button>
+            <button id="run" type="submit" class="primary" data-i18n="btn_reconcile">Reconcile stock</button>
           </fieldset>
         </form>
       </section>
@@ -100,32 +166,40 @@
       <div class="right-column">
         <section class="panel report" id="report" aria-labelledby="report-title">
           <div class="panel-title">
-            <div><h2 id="report-title" tabindex="-1">Reconciliation</h2><p id="report-date">Select a period and reconcile your documents.</p><p id="seal-line" class="small seal-line" hidden></p></div>
+            <div><h2 id="report-title" tabindex="-1" data-i18n="sec_reconciliation">Reconciliation</h2><p id="report-date">Select a period and reconcile your documents.</p><p id="seal-line" class="small seal-line" hidden></p></div>
             <div class="report-actions">
-              <button id="save-case" type="button" class="secondary" disabled>Save sealed version</button>
-              <button id="download" type="button" class="secondary" disabled>Export evidence</button>
-              <button id="export-csv" type="button" class="secondary" disabled>Export CSV</button>
-              <button id="export-lines-csv" type="button" class="secondary" disabled>Evidence lines CSV</button>
-              <button id="print-packet" type="button" class="secondary" disabled>Print-ready packet</button>
+              <button id="save-case" type="button" class="secondary" data-i18n="btn_save_sealed" disabled>Save sealed version</button>
+              <button id="ai-explain-report-btn" type="button" class="secondary" data-i18n="ai_report_btn" disabled>AI summary</button>
+              <div class="export-dropdown">
+                <button id="export-menu-btn" type="button" class="secondary" data-i18n="btn_export" disabled>Export</button>
+                <div class="export-dropdown-menu" id="export-dropdown-menu" hidden>
+                  <button id="download" type="button" class="export-opt" disabled>Evidence JSON</button>
+                  <button id="export-csv" type="button" class="export-opt" disabled>Summary CSV</button>
+                  <button id="export-lines-csv" type="button" class="export-opt" disabled>Evidence lines CSV</button>
+                  <button id="print-packet" type="button" class="export-opt" disabled>Print-ready packet</button>
+                </div>
+              </div>
             </div>
           </div>
+          <div id="ai-report-brief" class="ai-inline-brief" hidden></div>
           <div id="report-body"><p class="empty">Add source documents or load the sample case.</p></div>
         </section>
         <section class="panel evidence" id="evidence" aria-labelledby="evidence-title">
-          <div class="panel-title"><div><h2 id="evidence-title">Quantity evidence</h2><p id="evidence-caption">Select a product to inspect the calculation.</p></div></div>
+          <div class="panel-title"><div><h2 id="evidence-title" data-i18n="sec_evidence">Quantity evidence</h2><p id="evidence-caption">Select a product to inspect the calculation.</p></div></div>
           <div id="evidence-body"><p class="empty">Source lines appear here after reconciliation.</p></div>
         </section>
       </div>
     </div>
-    <section class="panel vault" id="vault" aria-labelledby="vault-title">
-      <div class="panel-title"><div><h2 id="vault-title">Saved cases</h2><p>Sealed report versions kept in the vault on this device.</p></div><div class="report-actions"><span id="vault-health" class="pill">Checking vault</span><a id="backup-vault" href="/api/vault/backup" download class="secondary" style="text-decoration:none;display:inline-flex;align-items:center;">Backup vault (.sqlite3)</a><span id="case-count" class="pill">0 cases</span></div></div>
+
+    <section class="panel vault app-section" id="vault" data-section="vault" aria-labelledby="vault-title">
+      <div class="panel-title"><div><h2 id="vault-title" data-i18n="sec_saved_cases">Saved cases</h2><p>Sealed report versions kept in the vault on this device.</p></div><div class="report-actions"><span id="vault-health" class="pill">Checking vault</span><a id="backup-vault" href="/api/vault/backup" download class="secondary" style="text-decoration:none;display:inline-flex;align-items:center;">Backup vault (.sqlite3)</a><span id="case-count" class="pill">0 cases</span></div></div>
       <div id="case-filter-bar" hidden style="margin:10px 0 6px;max-width:340px;">
         <label for="case-search" class="small">Filter saved cases</label>
         <input type="search" id="case-search" placeholder="Search by title, status or seal..." autocomplete="off">
       </div>
       <ul id="cases" class="case-list" aria-label="Saved cases"></ul>
       <div id="history" class="history" hidden></div>
-      <div class="verify">
+      <div class="verify" id="verify-section">
         <label for="verify-file">Check an exported evidence file</label>
         <input type="file" id="verify-file" accept=".json,application/json,.zip,application/zip" aria-describedby="verify-hint">
         <p id="verify-hint" class="small">Recomputes the seal of a StockProof JSON export or .zip evidence bundle (including originals) and looks it up in this vault.</p>
@@ -135,12 +209,348 @@
         </div>
       </div>
     </section>
-    <section class="panel dashboard" id="dashboard" aria-labelledby="dashboard-title">
-      <div class="panel-title"><div><h2 id="dashboard-title">Stock ledger</h2><p>Register shops, upload weekly documents, and track stock position over time.</p></div></div>
+
+    <section class="panel dashboard app-section" id="dashboard" data-section="ledger" aria-labelledby="dashboard-title">
+      <div class="panel-title"><div><h2 id="dashboard-title" data-i18n="sec_stock_ledger">Stock ledger</h2><p>Register shops, upload weekly documents, and track stock position over time.</p></div></div>
       <div id="dashboard-root"></div>
     </section>
+
+    <section class="panel ai-scans app-section" id="ai-scans" data-section="scans" aria-labelledby="scans-title">
+      <div class="panel-title">
+        <div>
+          <h2 id="scans-title" data-i18n="sec_scans_ai">Scans and AI</h2>
+          <p>Camera scans, AI extraction, and 16-provider LLM router.</p>
+        </div>
+        <div class="report-actions">
+          <button type="button" id="ai-summarize-scans-btn" class="secondary" data-i18n="ai_scans_btn">AI scan summary</button>
+          <button type="button" id="archive-scan-btn" class="secondary">Capture new scan</button>
+          <button type="button" id="refresh-scans-btn" class="secondary">Refresh scans</button>
+          <button type="button" id="probe-llm-btn" class="secondary">Probe AI providers</button>
+        </div>
+      </div>
+      <div id="ai-scans-brief" class="ai-inline-brief" hidden></div>
+
+      <div class="ai-grid">
+        <div class="ai-card" id="ai-router-card">
+          <div class="ai-card-head">
+            <h3>AI and OCR extraction router</h3>
+            <span id="ai-router-badge" class="pill">Checking router</span>
+          </div>
+          <p id="ai-router-note" class="small">Loading configured Vision/Text LLM providers and local two-pass RapidOCR status...</p>
+          <dl class="ai-kv" id="ai-router-kv"></dl>
+          <div id="ai-probe-results" class="ai-probe-results" hidden></div>
+        </div>
+
+        <div class="ai-card" id="scan-archive-card">
+          <div class="ai-card-head">
+            <h3>Stored camera and document scans</h3>
+            <span id="scan-archive-count" class="pill">0 stored scans</span>
+          </div>
+          <div class="scan-filter-row">
+            <label for="scan-search" class="small">Search scan archive</label>
+            <input type="search" id="scan-search" placeholder="Filter by supplier, doc ID, GSTIN, model or filename..." autocomplete="off">
+          </div>
+          <div id="scan-archive-body"><p class="empty">No camera scans stored in this database yet.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel history-rag app-section" id="history-rag" data-section="history" aria-labelledby="history-rag-title">
+      <div class="panel-title">
+        <div>
+          <h2 id="history-rag-title" data-i18n="sec_history">Invoice and photo history</h2>
+          <p>Search all invoices, photos, and scans with multilingual RAG.</p>
+        </div>
+        <div class="report-actions">
+          <span id="history-archive-pill" class="pill reconciled">0 archived records</span>
+          <button type="button" id="refresh-history-btn" class="secondary">Refresh archive</button>
+          <button type="button" id="history-scan-btn" class="topbar-cta">Scan new photo</button>
+        </div>
+      </div>
+
+      <dl class="history-stats-grid" id="history-stats-grid" aria-label="Invoice and photo archive statistics">
+        <div class="ai-kv-item"><dt>Archived documents</dt><dd id="hist-stat-docs">0</dd></div>
+        <div class="ai-kv-item"><dt>Camera &amp; scan photos</dt><dd id="hist-stat-photos">0</dd></div>
+        <div class="ai-kv-item"><dt>Purchase invoices</dt><dd id="hist-stat-invoices">0</dd></div>
+        <div class="ai-kv-item"><dt>Indexed line items</dt><dd id="hist-stat-items">0</dd></div>
+        <div class="ai-kv-item"><dt>Hybrid RAG chunks</dt><dd id="hist-stat-chunks">0</dd></div>
+        <div class="ai-kv-item"><dt>Local archive bytes</dt><dd id="hist-stat-bytes">0 B</dd></div>
+      </dl>
+
+      <div class="ai-card rag-search-card" id="rag-search-card">
+        <div class="ai-card-head">
+          <div>
+            <h3>Hybrid Multilingual RAG search over invoices and photos</h3>
+            <p class="small">Combines Okapi BM25, character-trigram cosine similarity, cross-script Indian synonyms, and exact invoice/SKU entity matching with grounded photo citations.</p>
+          </div>
+          <span id="rag-engine-pill" class="pill reconciled">BM25 + Trigram + 13-Lang LLM</span>
+        </div>
+        <form id="rag-query-form" class="rag-form-row">
+          <button type="button" id="rag-mic-btn" class="secondary topbar-mic-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+          <input type="search" id="rag-query-input" maxlength="600" placeholder="Ask across all invoices &amp; photos (e.g. RET-982 photo, Cardamom Tea bills, supplier GSTIN)..." aria-label="RAG query across historical invoices and photos" autocomplete="off">
+          <select id="rag-kind-filter" aria-label="Filter RAG search by document type">
+            <option value="">All document types</option>
+            <option value="invoice">Purchase invoices</option>
+            <option value="opening">Opening counts</option>
+            <option value="sale">Sales records</option>
+            <option value="return">Supplier returns</option>
+            <option value="gstr2b">GSTR-2B registers</option>
+          </select>
+          <label class="checkbox rag-inline-check"><input type="checkbox" id="rag-photos-only"> Photos only</label>
+          <button type="submit" id="rag-submit-btn" class="topbar-cta">Ask RAG</button>
+        </form>
+        <div class="ai-chip-row" style="margin-top:10px;" aria-label="Sample RAG queries">
+          <button type="button" class="ai-query-chip rag-sample-chip" data-rag-q="Show all camera and scan photos with items and totals">All camera &amp; scan photos</button>
+          <button type="button" class="ai-query-chip rag-sample-chip" data-rag-q="Find all purchase invoices, supplier names, dates and totals">All purchase invoices</button>
+          <button type="button" class="ai-query-chip rag-sample-chip" data-rag-q="Show supplier return slips and returned quantities">Supplier return slips</button>
+          <button type="button" class="ai-query-chip rag-sample-chip" data-rag-q="Find Cardamom Tea TEA-250 and Broom records across all bills">Cardamom Tea &amp; Broom history</button>
+        </div>
+        <div id="rag-answer-box" class="rag-answer-box" hidden>
+          <div id="rag-answer-brief" class="ai-inline-brief" style="margin-bottom:12px;"></div>
+          <h4 class="dpdp-subhead" id="rag-citations-heading">Grounded invoice and photo citations</h4>
+          <div id="rag-citations-grid" class="rag-citations-grid"></div>
+        </div>
+      </div>
+
+      <div class="history-dual-grid">
+        <div class="ai-card" id="history-gallery-card">
+          <div class="ai-card-head">
+            <h3>Visual photo evidence gallery</h3>
+            <span id="history-photo-count" class="pill">0 photos</span>
+          </div>
+          <p class="small">Every camera scan and uploaded PNG/JPEG slip stored locally in the content-addressed SQLite blob vault.</p>
+          <div id="history-photo-gallery" class="photo-gallery-grid"><p class="empty">No invoice or return photos archived yet.</p></div>
+        </div>
+
+        <div class="ai-card" id="history-timeline-card">
+          <div class="ai-card-head">
+            <h3>Complete invoice and document timeline</h3>
+            <span id="history-timeline-count" class="pill">0 records</span>
+          </div>
+          <div class="history-filter-bar">
+            <input type="search" id="history-filter-input" placeholder="Filter by invoice ID, vendor, SKU, item or filename..." aria-label="Filter document history timeline" autocomplete="off">
+            <select id="history-origin-filter" aria-label="Filter timeline by source">
+              <option value="">All vault sources</option>
+              <option value="case">Sealed cases</option>
+              <option value="ledger">Shop ledgers</option>
+              <option value="scan">Camera &amp; AI scans</option>
+            </select>
+            <select id="history-kind-filter" aria-label="Filter timeline by document kind">
+              <option value="">All kinds</option>
+              <option value="invoice">Invoices</option>
+              <option value="opening">Opening</option>
+              <option value="sale">Sales</option>
+              <option value="return">Returns</option>
+              <option value="gstr2b">GSTR-2B</option>
+            </select>
+            <label class="checkbox rag-inline-check"><input type="checkbox" id="history-photos-toggle"> Photos only</label>
+          </div>
+          <div class="history-filter-bar history-date-bar">
+            <label class="history-date-label" data-i18n="filter_from">From
+              <input type="date" id="history-date-from" aria-label="Filter from date">
+            </label>
+            <label class="history-date-label" data-i18n="filter_to">To
+              <input type="date" id="history-date-to" aria-label="Filter to date">
+            </label>
+            <select id="history-vendor-filter" aria-label="Filter by vendor or supplier">
+              <option value="">All vendors</option>
+            </select>
+            <select id="history-amount-filter" aria-label="Filter by transaction amount range">
+              <option value="">Any amount</option>
+              <option value="0-1000">Under 1,000</option>
+              <option value="1000-5000">1,000 - 5,000</option>
+              <option value="5000-25000">5,000 - 25,000</option>
+              <option value="25000-100000">25,000 - 1,00,000</option>
+              <option value="100000+">Over 1,00,000</option>
+            </select>
+            <button type="button" id="history-clear-filters" class="secondary" data-i18n="btn_clear_filters">Clear filters</button>
+          </div>
+          <div id="history-timeline-list"><p class="empty">Save a case, upload shop ledger files, or scan an invoice photo to populate your history timeline.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel dpdp-center app-section" id="privacy-dpdp" data-section="privacy" aria-labelledby="dpdp-title">
+      <div class="panel-title">
+        <div>
+          <h2 id="dpdp-title" data-i18n="sec_privacy">Privacy and DPDP</h2>
+          <p>Data consent, PII redaction, and local vault controls.</p>
+        </div>
+        <div class="report-actions">
+          <button type="button" id="dpdp-refresh-btn" class="secondary">Refresh posture</button>
+          <button type="button" id="dpdp-export-register-btn" class="secondary">Download DPDP register (.json)</button>
+          <button type="button" id="dpdp-revoke-all-btn" class="secondary">Revoke all active shares</button>
+        </div>
+      </div>
+
+      <dl class="dpdp-posture-grid" id="dpdp-posture-grid" aria-label="Live privacy and residency posture">
+        <div class="ai-kv-item"><dt>Data residency</dt><dd id="dpdp-stat-residency">127.0.0.1 loopback only</dd></div>
+        <div class="ai-kv-item"><dt>Purpose consents (dpdp-v1)</dt><dd id="dpdp-stat-consents">Checking ledger</dd></div>
+        <div class="ai-kv-item"><dt>Surveyor review links</dt><dd id="dpdp-stat-shares">Checking links</dd></div>
+        <div class="ai-kv-item"><dt>External LLM boundary</dt><dd id="dpdp-stat-llm">Checking consent</dd></div>
+      </dl>
+
+      <div class="dpdp-qa-grid" aria-label="Merchant data privacy architecture">
+        <article class="dpdp-qa-card">
+          <h3>How merchant data privacy is handled</h3>
+          <p>Explicit purpose consent (<code>dpdp-v1</code>) is recorded before any claim evidence is shared. Creating a surveyor link requires affirmative merchant consent; withdrawing that consent atomically revokes every active share link for the case in one SQLite transaction. PII-masked links scrub GSTIN, PAN, 12-digit Aadhaar, 16-digit VID, IFSC, bank account numbers, UPI VPA, email, Indian mobile/Devanagari digits, STD landlines, and e-invoice IRNs across all 15+ export fields while withholding raw originals and ZIP bundles (<code>HTTP 400</code>). The seal registry (<code>GET /verify/{seal}</code>) returns status metadata only and zero document data.</p>
+        </article>
+        <article class="dpdp-qa-card">
+          <h3>Where merchant data is stored</h3>
+          <p>Everything runs locally on the merchant's own machine over loopback (<code>127.0.0.1</code>) protected by <code>Host</code> and <code>Origin</code> CSRF checks (<code>HTTP 403</code>), <code>Cache-Control: no-store</code>, and <code>default-src 'self'</code> CSP. The SQLite vault, immutable sealed versions, product catalog, policy sum insured, and uploaded documents stay strictly on the local device with zero cloud vault storage. When enabled, the 16-provider Vision/Text LLM cascade receives only the scan image bytes and local OCR lines for text extraction, never the vault, catalog, or reconciliation data.</p>
+        </article>
+        <article class="dpdp-qa-card">
+          <h3>What happens when the merchant deletes data</h3>
+          <p>Withdrawing sharing consent immediately revokes active surveyor links (<code>HTTP 404</code>). Because the SQLite vault lives on the merchant's device with <code>PRAGMA secure_delete = ON</code>, deleting a case, shop, or scan overwrites freed SQLite pages and garbage-collects unreferenced blobs, while full or scan-archive erasure also runs <code>VACUUM</code> compaction. External LLM scan requests attach zero-retention headers (<code>X-Data-Retention: none</code>, <code>X-No-Store: true</code>) for stateless extraction, and withdrawing LLM consent locks all scans to 100% offline RapidOCR.</p>
+        </article>
+      </div>
+
+      <div class="dpdp-grid">
+        <div class="ai-card" id="dpdp-consent-card">
+          <div class="ai-card-head">
+            <h3>DPDP purpose consent notice and live ledger</h3>
+            <span id="dpdp-notice-pill" class="pill reconciled">Notice dpdp-v1</span>
+          </div>
+          <p class="small">Statutory notice (DPDP Act 2023 Sec. 5 and 6; MeitY DPDP Rules 2025): You (the merchant Data Principal) control each processing purpose independently. Withdrawal is one click and takes effect immediately on the server.</p>
+
+          <div class="dpdp-llm-box">
+            <div class="ai-card-head">
+              <strong>External Vision/Text LLM scan consent (<code>cloud_llm_extraction</code>)</strong>
+              <span id="dpdp-llm-consent-pill" class="pill">Checking</span>
+            </div>
+            <p class="small">Controls whether camera scans may send document images to configured LLM APIs with zero-retention headers. Withdrawing forces 100% offline two-pass RapidOCR + ZBar QR on the server.</p>
+            <div class="source-actions">
+              <button type="button" id="dpdp-grant-llm-btn" class="secondary">Record explicit LLM consent</button>
+              <button type="button" id="dpdp-withdraw-llm-btn" class="secondary">Withdraw LLM consent (offline OCR only)</button>
+            </div>
+          </div>
+
+          <h4 class="dpdp-subhead">Recorded purpose consents across vault</h4>
+          <div id="dpdp-consents-body"><p class="empty">No explicit consent records stored yet. Issuing a surveyor link or recording LLM consent logs an audited entry here.</p></div>
+        </div>
+
+        <div class="ai-card" id="dpdp-redaction-card">
+          <div class="ai-card-head">
+            <h3>Interactive PII redaction verifier and seal-registry check</h3>
+            <span class="pill reconciled">8 PII token classes</span>
+          </div>
+          <label for="dpdp-redact-input">Test excerpt (paste invoice, GST, bank, Aadhaar/VID or contact text)</label>
+          <textarea id="dpdp-redact-input" rows="4" spellcheck="false"></textarea>
+          <div class="source-actions" style="margin-top:8px;">
+            <button type="button" id="dpdp-redact-run-btn" class="secondary">Run server PII redaction</button>
+            <button type="button" id="dpdp-redact-sample-btn" class="text-button">Load full Indian PII test vector</button>
+          </div>
+          <div id="dpdp-redact-output" class="dpdp-output-box" hidden></div>
+
+          <div class="dpdp-seal-box">
+            <h4 class="dpdp-subhead">Status-only seal registry zero-leak probe (<code>GET /verify/{seal}</code>)</h4>
+            <p class="small">Confirm that a third party holding a 64-character SHA-256 seal receives registration status only and zero merchant PII, filenames, or stock numbers.</p>
+            <div class="dpdp-inline-row">
+              <input type="text" id="dpdp-seal-input" maxlength="64" placeholder="64-character lowercase SHA-256 seal" aria-label="SHA-256 seal to probe">
+              <button type="button" id="dpdp-seal-probe-btn" class="secondary">Probe seal endpoint</button>
+            </div>
+            <pre id="dpdp-seal-output" class="dpdp-code-box" hidden></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="ai-card dpdp-rules-card" id="dpdp-rules-card">
+        <div class="ai-card-head">
+          <h3>Applicable regulatory and technical controls matrix</h3>
+          <span class="pill">DPDP 2023 / DPDP Rules 2025 / UIDAI / RBI / IRDAI</span>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Regulatory and technical controls matrix">
+          <table aria-label="Regulatory and technical controls matrix">
+            <thead>
+              <tr>
+                <th scope="col">Framework and rule</th>
+                <th scope="col">Obligation</th>
+                <th scope="col">StockProof technical enforcement</th>
+                <th scope="col">Verification path</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>DPDP Act 2023 Sec. 5 &amp; 6; MeitY DPDP Rules 2025</strong></td>
+                <td>Itemized notice and free, specific, informed, unambiguous purpose consent prior to sharing or non-essential processing.</td>
+                <td><code>dpdp-v1</code> notice; <code>Vault.create_share</code> rejects unconfirmed consent (<code>HTTP 400</code>); granular purpose codes (<code>claim_evidence_share</code>, <code>cloud_llm_extraction</code>, <code>cover_check_signal</code>, <code>ledger_retention</code>).</td>
+                <td><code>POST /api/cases/{id}/shares</code> &amp; Consent Ledger</td>
+              </tr>
+              <tr>
+                <td><strong>DPDP Act 2023 Sec. 6(4) &amp; 6(6)</strong></td>
+                <td>Ease of consent withdrawal comparable to grant, with immediate cessation of permitted access upon withdrawal.</td>
+                <td>Atomic SQLite <code>BEGIN IMMEDIATE</code> cascade revoking all active surveyor links on sharing-consent withdrawal (<code>HTTP 404</code> on <code>/share/{token}</code>) and server-side LLM block on <code>cloud_llm_extraction</code> withdrawal.</td>
+                <td><code>POST /api/privacy/withdraw-consent</code> &amp; <code>revoke-all-shares</code></td>
+              </tr>
+              <tr>
+                <td><strong>DPDP Act 2023 Sec. 8(3)-(5); UIDAI &amp; RBI masking</strong></td>
+                <td>Data minimization and reasonable security safeguards preventing unauthorized disclosure of tax, identity, and banking identifiers.</td>
+                <td><code>redact_pii</code> &amp; <code>redact_export</code> scrub GSTIN, PAN, 12-digit Aadhaar, 16-digit VID/card, IFSC, bank A/c, UPI VPA, email, mobile (+91/split/Devanagari), STD landline, and IRN across 15+ export fields; raw originals &amp; ZIP bundles withheld (<code>HTTP 400</code>); <code>GET /verify/{seal}</code> returns status only.</td>
+                <td><code>POST /api/privacy/redact-preview</code> &amp; <code>GET /verify/{seal}</code></td>
+              </tr>
+              <tr>
+                <td><strong>Local Residency &amp; Stateless Processor Boundary</strong></td>
+                <td>Prevent unintended cloud persistence or cross-origin exfiltration of primary financial and inventory books.</td>
+                <td>Loopback-only HTTP binding (<code>127.0.0.1</code>), strict <code>Host</code>/<code>Origin</code> CSRF gate (<code>HTTP 403</code>), <code>CSP: default-src 'self'</code>, <code>Cache-Control: no-store</code>; LLM cascade sends only scan image + OCR lines with <code>X-Data-Retention: none</code> and <code>X-No-Store: true</code>.</td>
+                <td><code>GET /api/privacy/overview</code> &amp; <code>test_stockproof_security.py</code></td>
+              </tr>
+              <tr>
+                <td><strong>DPDP Act 2023 Sec. 11 &amp; 12 (Access, Correction &amp; Erasure)</strong></td>
+                <td>Data Principal right to summary of personal data, traceable correction, and erasure once purpose is no longer served.</td>
+                <td>Downloadable JSON DPDP register; reversible SKU review with written reason; per-case, per-shop, per-scan, scan-archive, and full-vault erasure with <code>PRAGMA secure_delete = ON</code>, <code>_prune_blobs</code>, and <code>VACUUM</code> page reclamation.</td>
+                <td><code>DELETE /api/cases/{id}</code>, <code>purge-scans</code> &amp; <code>erase-all</code></td>
+              </tr>
+              <tr>
+                <td><strong>IRDAI Surveyor &amp; Policyholder Boundaries; Audit Integrity</strong></td>
+                <td>Separate factual stock-quantity evidence from policy coverage, admissibility, valuation, or claim payout advice; preserve tamper-evident logs.</td>
+                <td>Quantity-only reconciliation and salvage splits; mandatory broker-review non-advice disclosure on Cover Check; content-free SHA-256 hash-chained <code>audit</code> table holding zero raw PII and verified via <code>Vault.integrity_check</code>.</td>
+                <td><code>GET /api/vault/health</code> &amp; <code>python -m stockproof audit</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="ai-card dpdp-erasure-card" id="dpdp-erasure-card">
+        <div class="ai-card-head">
+          <h3>Right to erasure and cryptographic SQLite compaction (DPDP Sec. 12)</h3>
+          <span id="dpdp-storage-pill" class="pill">PRAGMA secure_delete = ON</span>
+        </div>
+        <p id="dpdp-storage-summary" class="small">Inspecting local on-device SQLite tables and content-addressed blobs...</p>
+        <div class="dpdp-erasure-actions">
+          <div class="dpdp-erasure-box">
+            <strong>1. Stop all external surveyor access</strong>
+            <p class="small">Withdraws all active sharing consents and immediately invalidates every active <code>/share/{token}</code> link without deleting your local cases.</p>
+            <button type="button" id="dpdp-erase-shares-btn" class="secondary">Withdraw sharing &amp; revoke all links</button>
+          </div>
+          <div class="dpdp-erasure-box">
+            <strong>2. Purge stored camera scan archive</strong>
+            <p class="small">Deletes all rows in <code>scan_extractions</code>, zeroes unreferenced scan image blobs, and runs SQLite <code>VACUUM</code>. Sealed cases remain intact.</p>
+            <button type="button" id="dpdp-purge-scans-btn" class="secondary">Purge scan archive</button>
+          </div>
+          <div class="dpdp-erasure-box dpdp-danger-box">
+            <strong>3. Complete local vault erasure</strong>
+            <p class="small">Permanently erases all saved cases, sealed versions, shares, shops, ledger entries, scans, consents, and blobs on this device and compacts disk pages. Type <code>ERASE LOCAL VAULT</code> to unlock.</p>
+            <div class="dpdp-inline-row">
+              <input type="text" id="dpdp-erase-confirm-input" placeholder="Type ERASE LOCAL VAULT" autocomplete="off" aria-label="Confirmation phrase for complete local vault erasure">
+              <button type="button" id="dpdp-erase-vault-btn" class="secondary" disabled>Erase local vault</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <footer><span>StockProof / Paytm Build for India AI Hackathon</span><span>Evidence for review. Stock quantities do not determine claim coverage.</span></footer>
   </main>
+
+  <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="m-nav-btn active" data-view="all" data-i18n="nav_all">Home</button>
+    <button type="button" class="m-nav-btn" data-view="claim" data-i18n="nav_claim">Claim</button>
+    <button type="button" class="m-nav-btn" data-view="vault" data-i18n="nav_vault">Vault</button>
+    <button type="button" class="m-nav-btn" data-view="history" data-i18n="nav_history_tab">History</button>
+    <button type="button" class="m-nav-btn m-nav-more" id="m-nav-more-btn" data-i18n="nav_menu">Menu</button>
+  </nav>
+
   <dialog id="source-dialog" aria-labelledby="source-title">
     <div class="panel-title">
       <div><h2 id="source-title">Original source</h2><p id="source-reference"></p></div>
@@ -149,6 +559,109 @@
     <div id="source-dialog-body"></div>
     <button id="source-download" type="button" class="secondary">Download original</button>
   </dialog>
+
+  <dialog id="options-dialog" aria-labelledby="options-title">
+    <div class="menu-hero-head">
+      <div>
+        <p class="eyebrow">Workspace Menu &amp; Preferences</p>
+        <h2 id="options-title" data-i18n="sec_options">Workspace options and tools</h2>
+        <p>Jump across StockProof modules, configure AI/OCR &amp; 13-language voice settings, and run local vault maintenance.</p>
+      </div>
+      <form method="dialog"><button type="submit" class="quiet-light" autofocus>Close</button></form>
+    </div>
+    <div class="options-grid">
+      <div class="options-block">
+        <h3>Workspace sections</h3>
+        <div class="menu-nav-grid" id="menu-section-grid" role="navigation" aria-label="Quick section switcher">
+          <button type="button" class="menu-nav-card" data-menu-view="all"><strong>Overview</strong><span>All modules in one workspace</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="claim"><strong>Claim pack</strong><span>Reconcile, review &amp; export packet</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="vault"><strong>Saved vault</strong><span>Sealed versions, bundles &amp; shares</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="ledger"><strong>Stock ledger</strong><span>Weekly uploads &amp; policy cover check</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="scans"><strong>Scans and AI</strong><span>Camera scans &amp; 16-provider router</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="history"><strong>History and RAG</strong><span>All invoices, photo gallery &amp; RAG</span></button>
+          <button type="button" class="menu-nav-card" data-menu-view="privacy"><strong>Privacy and DPDP</strong><span>Consents, PII redaction &amp; erasure</span></button>
+        </div>
+      </div>
+      <div class="options-block">
+        <h3>Scanning, RAG and AI pipeline</h3>
+        <div class="menu-toggles-stack">
+          <label class="checkbox menu-toggle-card"><input type="checkbox" id="opt-auto-save" checked> <span><strong>Auto-save camera scans</strong><small>Commit extracted scans directly into the local SQLite Vault DB after reconciliation.</small></span></label>
+          <label class="checkbox menu-toggle-card"><input type="checkbox" id="opt-allow-llm" checked> <span><strong>Enable Vision &amp; Text LLM routing</strong><small>Use configured 16-provider cascade with zero-retention headers (falls back to offline RapidOCR when off).</small></span></label>
+          <label class="checkbox menu-toggle-card"><input type="checkbox" id="opt-auto-reconcile"> <span><strong>Auto-reconcile on file add</strong><small>Run stock movement reconciliation immediately after staging document files.</small></span></label>
+        </div>
+      </div>
+      <div class="options-block">
+        <h3>Interface, language and layout</h3>
+        <div class="menu-fields-grid">
+          <label for="opt-default-view">Startup section view
+            <select id="opt-default-view">
+              <option value="all">Overview (all modules visible)</option>
+              <option value="claim">Claim pack workspace</option>
+              <option value="vault">Saved vault and surveyor shares</option>
+              <option value="ledger">Weekly stock ledger</option>
+              <option value="scans">Scans and AI center</option>
+              <option value="history">Invoice and photo history (RAG)</option>
+              <option value="privacy">Privacy and DPDP center</option>
+            </select>
+          </label>
+          <label for="opt-table-density">Table density
+            <select id="opt-table-density">
+              <option value="comfortable">Comfortable (default)</option>
+              <option value="compact">Compact (best for 20-50 invoice cases)</option>
+            </select>
+          </label>
+          <label for="opt-lang-select">Workspace &amp; voice language (13 languages)
+            <select id="opt-lang-select" class="sp-lang-select"></select>
+          </label>
+        </div>
+        <label class="checkbox menu-toggle-card" style="margin-top:10px;"><input type="checkbox" id="opt-show-subbar" checked> <span><strong>Quick-command sub-toolbar</strong><small>Display one-click workspace commands beneath the primary top navigation bar.</small></span></label>
+      </div>
+      <div class="options-block">
+        <h3>System maintenance and quick tools</h3>
+        <div class="menu-tools-grid">
+          <button type="button" id="opt-run-audit" class="secondary">Run Vault SHA-256 audit</button>
+          <button type="button" id="opt-probe-llm" class="secondary">Probe AI providers</button>
+          <button type="button" id="opt-open-chat" class="secondary">Open AI Voice &amp; Chat</button>
+          <button type="button" id="opt-download-backup" class="secondary">Download Vault backup</button>
+          <button type="button" id="opt-reset-prefs" class="text-button">Reset preferences</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="ai-chat-dialog" aria-labelledby="ai-chat-title">
+    <div class="panel-title">
+      <div>
+        <h2 id="ai-chat-title" data-i18n="chat_title">StockProof Multilingual AI Assistant</h2>
+        <p data-i18n="chat_sub">Speak or tap a prompt to fetch stock balances, invoice scans, review items, and insurance cover checks in 13 Indian languages.</p>
+      </div>
+      <div class="report-actions">
+        <select id="chat-lang-select" class="sp-lang-select topbar-lang" aria-label="Assistant language"></select>
+        <button type="button" id="chat-stop-tts-btn" class="secondary" hidden>Stop audio</button>
+        <button type="button" id="chat-clear-btn" class="text-button">Clear chat</button>
+        <form method="dialog"><button type="submit" class="secondary">Close</button></form>
+      </div>
+    </div>
+    <div class="chat-toolbar">
+      <label class="checkbox" style="margin:0;"><input type="checkbox" id="chat-auto-speak" checked> Auto-read answers aloud through speaker (hands-free mode)</label>
+      <span id="chat-voice-status" class="pill">Voice ready</span>
+    </div>
+    <div class="ai-chip-row" aria-label="Quick assistant questions">
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_stock" data-i18n="chip_stock">Fetch all SKU quantities</button>
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_review" data-i18n="chip_review">Show items needing review</button>
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_vault" data-i18n="chip_vault">Summarize saved cases &amp; scans</button>
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_cover" data-i18n="chip_cover">Check shop insurance cover</button>
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_history" data-i18n="chip_history">Search invoice &amp; photo history (RAG)</button>
+      <button type="button" class="ai-query-chip chat-quick-chip" data-query-key="chip_privacy" data-i18n="chip_privacy">Explain DPDP data safety</button>
+    </div>
+    <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+    <form id="chat-form" class="chat-form">
+      <button type="button" id="chat-mic-btn" class="secondary chat-mic-btn topbar-mic-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
+      <input type="text" id="chat-input" maxlength="1000" data-i18n-placeholder="chat_placeholder" placeholder="Type a question or tap Mic to speak in your language..." autocomplete="off">
+      <button type="submit" id="chat-send-btn" class="topbar-cta" data-i18n="chat_send">Ask AI</button>
+    </form>
+  </dialog>
+
   <div id="toast-stack" class="toast-stack" aria-live="polite" aria-atomic="false"></div>
 </body>
 </html>

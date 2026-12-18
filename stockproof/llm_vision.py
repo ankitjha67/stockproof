@@ -27,6 +27,25 @@ DEFAULT_TIMEOUT_S = 120.0
 DEFAULT_MAX_TOKENS = 4096
 PROBE_TIMEOUT_S = 20.0
 
+ZERO_RETENTION_HEADERS = {
+    "X-Data-Retention": "none",
+    "X-No-Store": "true",
+    "Cache-Control": "no-store",
+}
+LLM_DATA_MINIMIZATION = {
+    "sent_for_extraction": ["document_image_bytes", "local_ocr_reference_lines"],
+    "never_sent": [
+        "sqlite_vault_db",
+        "sealed_versions",
+        "reconciliation_balances",
+        "product_catalog",
+        "policy_sum_insured",
+        "surveyor_shares",
+    ],
+    "zero_retention_headers": True,
+    "provider_retention": "Stateless extraction request only; structured JSON returns to local device.",
+}
+
 # Provider registry ordered by priority (NVIDIA NIM first when configured)
 PROVIDERS = [
     {
@@ -52,10 +71,11 @@ PROVIDERS = [
             "nvidia/nemotron-parse",
         ),
         "preferred_text": (
-            "qwen/qwen4-35b-a3b",
-            "nvidia/nemotron-3.5-lightning-30b-a3b",
-            "z-ai/glm-5.3-flash",
+            "nvidia/nemotron-3.5-bolt-e4b",
             "minimaxai/minimax-m3.1-flash",
+            "z-ai/glm-5.3-flash",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "qwen/qwen4-35b-a3b",
             "moonshotai/kimi-k3.1-pro",
             "meta/llama-3.3-70b-instruct",
             "qwen/qwen2.5-72b-instruct",
@@ -386,7 +406,7 @@ def probe_provider(spec, *, fetcher=None):
         else:
             import httpx
             url = spec["base_url"].rstrip("/") + "/models"
-            headers = {"Authorization": f"Bearer {spec['api_key']}"}
+            headers = {"Authorization": f"Bearer {spec['api_key']}", **ZERO_RETENTION_HEADERS}
             with httpx.Client(timeout=PROBE_TIMEOUT_S) as client:
                 resp = client.get(url, headers=headers)
                 if resp.status_code >= 400:
@@ -496,6 +516,7 @@ def llm_status():
             "fallback_providers": [p["id"] for p in configured[1:]],
             "mutual_fallback": len(configured) > 1,
             "discovered": cached is not None,
+            "data_minimization": dict(LLM_DATA_MINIMIZATION),
             "note": f"Vision + Text LLM active via {primary['name']} ({len(configured)} provider(s) configured).{fallback_note}",
         }
     return {
@@ -505,6 +526,7 @@ def llm_status():
         "model": "RapidOCR-two-pass + ZBar-QR",
         "configured_providers": [],
         "discovered": False,
+        "data_minimization": dict(LLM_DATA_MINIMIZATION),
         "note": (
             "Running local two-pass RapidOCR + e-invoice QR. Set NVIDIA_API_KEY, GROQ_API_KEY, "
             "GEMINI_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY or STOCKPROOF_LLM_URL to enable Vision + Text LLM."
@@ -668,7 +690,12 @@ def _call_gemini(api_key, data, mime_type, ocr_text, model):
 def _call_openai_protocol(spec, data, mime_type, ocr_text, model, *, include_image=True):
     from openai import OpenAI
 
-    client = OpenAI(api_key=spec["api_key"], base_url=spec["base_url"], timeout=_timeout_s())
+    client = OpenAI(
+        api_key=spec["api_key"],
+        base_url=spec["base_url"],
+        timeout=_timeout_s(),
+        default_headers=dict(ZERO_RETENTION_HEADERS),
+    )
     prompt = EXTRACTION_PROMPT
     if ocr_text:
         prompt += f"\n\nLocal two-pass OCR reference text:\n{ocr_text[:8000]}"

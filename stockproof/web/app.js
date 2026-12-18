@@ -1,5 +1,5 @@
 const get = (selector) => document.querySelector(selector);
-const kinds = { opening: 'Opening count', invoice: 'Purchase invoice', sale: 'Sales record', return: 'Supplier return' };
+const kinds = { opening: 'Opening count', invoice: 'Purchase invoice', sale: 'Sales record', return: 'Supplier return', gstr2b: 'GSTR-2B register' };
 const reportBody = get('#report-body');
 const evidenceBody = get('#evidence-body');
 const sourceDialog = get('#source-dialog');
@@ -10,6 +10,140 @@ let openedSource = null;
 let previewUrl = null;
 let pendingVerifiedBundle = null;
 let savedCasesCache = [];
+let storedScansCache = [];
+let historyArchiveCache = { summary: null, records: [] };
+let llmRouterStatus = null;
+let activeView = 'all';
+let cameraScanTarget = 'claim';
+
+const PREFS_STORAGE_KEY = 'stockproof_prefs_v1';
+const DEFAULT_PREFS = {
+  autoSaveScan: true,
+  allowLlm: true,
+  autoReconcile: false,
+  defaultView: 'all',
+  tableDensity: 'comfortable',
+  showSubbar: true,
+};
+let prefs = { ...DEFAULT_PREFS };
+
+const VALID_VIEWS = new Set(['all', 'claim', 'vault', 'ledger', 'scans', 'history', 'privacy']);
+
+function loadPrefs() {
+  try {
+    const raw = window.localStorage ? window.localStorage.getItem(PREFS_STORAGE_KEY) : null;
+    if (!raw) return { ...DEFAULT_PREFS };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PREFS };
+    return {
+      autoSaveScan: typeof parsed.autoSaveScan === 'boolean' ? parsed.autoSaveScan : DEFAULT_PREFS.autoSaveScan,
+      allowLlm: typeof parsed.allowLlm === 'boolean' ? parsed.allowLlm : DEFAULT_PREFS.allowLlm,
+      autoReconcile: typeof parsed.autoReconcile === 'boolean' ? parsed.autoReconcile : DEFAULT_PREFS.autoReconcile,
+      defaultView: VALID_VIEWS.has(parsed.defaultView) ? parsed.defaultView : DEFAULT_PREFS.defaultView,
+      tableDensity: parsed.tableDensity === 'compact' ? 'compact' : 'comfortable',
+      showSubbar: typeof parsed.showSubbar === 'boolean' ? parsed.showSubbar : DEFAULT_PREFS.showSubbar,
+    };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+function savePrefs() {
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    }
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
+function syncPrefsControls() {
+  const inlineAuto = get('#auto-save-scan');
+  if (inlineAuto) inlineAuto.checked = prefs.autoSaveScan;
+  const optAuto = get('#opt-auto-save');
+  if (optAuto) optAuto.checked = prefs.autoSaveScan;
+  const optLlm = get('#opt-allow-llm');
+  if (optLlm) optLlm.checked = prefs.allowLlm;
+  const optRec = get('#opt-auto-reconcile');
+  if (optRec) optRec.checked = prefs.autoReconcile;
+  const optView = get('#opt-default-view');
+  if (optView) optView.value = prefs.defaultView;
+  const optDensity = get('#opt-table-density');
+  if (optDensity) optDensity.value = prefs.tableDensity;
+  const optSubbar = get('#opt-show-subbar');
+  if (optSubbar) optSubbar.checked = prefs.showSubbar;
+  document.body.classList.toggle('density-compact', prefs.tableDensity === 'compact');
+  document.body.classList.toggle('hide-subbar', !prefs.showSubbar);
+}
+
+const VIEW_LABELS = {
+  all: 'Overview',
+  claim: 'Claim pack',
+  vault: 'Saved vault',
+  ledger: 'Stock ledger',
+  scans: 'Scans and AI',
+  history: 'History and RAG',
+  privacy: 'Privacy and DPDP',
+};
+
+function updateSubbarMeta() {
+  const meta = get('#subbar-meta');
+  if (!meta) return;
+  const title = (get('#case-title')?.value || get('#case-label')?.textContent || 'Draft case').trim();
+  const histCount = historyArchiveCache?.summary?.total_documents ?? historyArchiveCache?.records?.length ?? 0;
+  const parts = [
+    `Case: ${title}`,
+    `${state.files.length}/50 files`,
+    `${savedCasesCache.length} saved`,
+    `${storedScansCache.length} scans`,
+    `${histCount} archived`,
+  ];
+  meta.textContent = parts.join(' | ');
+}
+
+function syncMenuSectionCards() {
+  for (const card of document.querySelectorAll('#menu-section-grid [data-menu-view]')) {
+    const isAct = card.dataset.menuView === activeView;
+    card.classList.toggle('is-active', isAct);
+    if (isAct) card.setAttribute('aria-current', 'page');
+    else card.removeAttribute('aria-current');
+  }
+}
+
+function setActiveView(viewName, options = {}) {
+  const next = VALID_VIEWS.has(viewName) ? viewName : 'all';
+  activeView = next;
+  document.body.dataset.activeView = next;
+  const opProgress = get('#op-progress');
+  if (opProgress) opProgress.style.display = (next === 'all' || next === 'claim') ? '' : 'none';
+  for (const btn of document.querySelectorAll('.nav-tab[data-view], .m-nav-btn[data-view]')) {
+    const isMatch = btn.dataset.view === next;
+    btn.classList.toggle('active', isMatch);
+    if (isMatch) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  }
+  syncMenuSectionCards();
+  const crumb = get('#subbar-view-label');
+  if (crumb) crumb.textContent = `Section: ${VIEW_LABELS[next] || 'Overview'}`;
+  updateSubbarMeta();
+  if (next === 'scans') {
+    refreshAiAndScans();
+  } else if (next === 'history') {
+    if (typeof refreshHistoryArchive === 'function') refreshHistoryArchive();
+  } else if (next === 'privacy') {
+    refreshPrivacyCenter();
+  } else if (next === 'vault') {
+    refreshCases();
+  } else if (next === 'ledger' && typeof window.renderDashboard === 'function') {
+    window.renderDashboard();
+  }
+  if (options.scrollTarget) {
+    get(options.scrollTarget)?.scrollIntoView({ behavior: 'auto', block: 'start' });
+  } else if (options.scroll !== false) {
+    window.scrollTo(0, 0);
+  }
+}
 
 function el(tag, text, className) {
   const node = document.createElement(tag);
@@ -192,6 +326,7 @@ const opProgress = (() => {
     if (toastTitle) {
       notify(toastTitle, toastDetail || stage, stateName === 'ok' ? 'ok' : stateName === 'warn' ? 'warn' : 'error');
     }
+    if (stateName === 'ok') setTimeout(hide, 4000);
   }
 
   function hide() {
@@ -219,8 +354,12 @@ function busy(flag) {
 
 function updateEvidenceActions() {
   const disabled = state.busy || !state.report || state.dirty;
-  for (const node of document.querySelectorAll('#download, #export-csv, #export-lines-csv, #print-packet, #save-case, .source-open, .match-action, .review-form button')) {
+  for (const node of document.querySelectorAll('#ai-explain-report-btn, #download, #export-csv, #export-lines-csv, #print-packet, #save-case, #export-menu-btn, .source-open, .match-action, .review-form button')) {
     node.disabled = disabled;
+  }
+  if (state.dirty || !state.report) {
+    const rb = get('#ai-report-brief');
+    if (rb) rb.hidden = true;
   }
   renderSeal();
 }
@@ -347,6 +486,7 @@ function renderFiles() {
     }
     list.append(row);
   }
+  updateSubbarMeta();
 }
 
 function dataTable(labels, rows, label) {
@@ -583,7 +723,50 @@ function reviewCard(item) {
     card.append(el('p', `Surveyor ${note.decision} (${note.reviewer}, v${note.version}): ${note.comment || 'No additional note.'}`, 'small'));
   }
   appendReviewActions(card, item, Boolean(item.review_note));
-  if (item.resolution === 'confirm_sku' && !state.dirty) card.append(matchForm(item));
+  if (item.resolution === 'confirm_sku' && !state.dirty) {
+    const form = matchForm(item);
+    const aiHintHost = el('div', undefined, 'small');
+    aiHintHost.hidden = true;
+    const aiLabel = window.StockProofI18n ? window.StockProofI18n.t('ai_suggest_btn', 'AI suggest SKU') : 'AI suggest SKU';
+    const aiBtn = button(aiLabel, async () => {
+      if (state.busy || state.dirty || !state.report?.catalog?.length) return;
+      aiBtn.disabled = true;
+      aiHintHost.hidden = false;
+      aiHintHost.textContent = 'Asking AI Copilot to analyze item and catalog...';
+      try {
+        const lang = window.StockProofI18n ? window.StockProofI18n.getLanguage() : 'en-IN';
+        const res = await api('/api/llm/assist', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'suggest_sku',
+            language: lang,
+            allow_llm: Boolean(prefs.allowLlm),
+            review_item: item,
+            catalog_products: state.report.catalog,
+          }),
+        });
+        const sel = form.querySelector('select');
+        const reasonInput = form.querySelector('input');
+        if (res.recommended_sku && sel) {
+          sel.value = res.recommended_sku;
+          if (reasonInput && res.reason) reasonInput.value = res.reason;
+          aiHintHost.textContent = `AI suggestion (${res.provider}:${res.model}): ${res.product_name} (${res.recommended_sku}) - ${res.reason}`;
+          if (window.StockProofVoice) window.StockProofVoice.speak(`${res.product_name}. ${res.reason}`, lang);
+        } else {
+          aiHintHost.textContent = `AI abstained (${res.provider}:${res.model}): ${res.reason}`;
+        }
+      } catch (err) {
+        aiHintHost.textContent = `AI suggestion unavailable: ${err.message}`;
+      } finally {
+        aiBtn.disabled = false;
+      }
+    }, 'text-button match-action');
+    aiBtn.dataset.i18n = 'ai_suggest_btn';
+    const bar = el('div', undefined, 'source-actions');
+    bar.append(aiBtn);
+    card.append(bar, aiHintHost, form);
+  }
   return card;
 }
 
@@ -804,7 +987,17 @@ function renderEvidence() {
   }
   get('#evidence-caption').textContent = `${sku.name} / ${sku.sku}`;
   const equation = el('div', undefined, 'equation');
-  equation.append(el('strong', stockEquation(sku)), el('span', sku.balance === null ? `Net movement in ${sku.base_unit}s` : `Opening + purchase - sale - return (${sku.base_unit}s)`));
+  const eqExplainHost = el('div', undefined, 'ai-inline-brief');
+  eqExplainHost.id = 'ai-sku-brief';
+  eqExplainHost.hidden = true;
+  const aiSkuLabel = window.StockProofI18n ? window.StockProofI18n.t('ai_sku_btn', 'AI explain formula') : 'AI explain formula';
+  const aiSkuBtn = button(aiSkuLabel, () => requestInlineAiBrief('explain_sku', eqExplainHost, { sku: sku.sku, autoSpeak: true }), 'text-button match-action');
+  aiSkuBtn.dataset.i18n = 'ai_sku_btn';
+  equation.append(
+    el('strong', stockEquation(sku)),
+    el('span', sku.balance === null ? `Net movement in ${sku.base_unit}s` : `Opening + purchase - sale - return (${sku.base_unit}s)`),
+    aiSkuBtn
+  );
 
   const sources = el('div', undefined, 'source-list');
   for (const [index, entry] of sku.evidence.entries()) {
@@ -825,7 +1018,7 @@ function renderEvidence() {
     sources.append(details);
   }
   const salvageBox = renderSalvageBox(sku);
-  evidenceBody.replaceChildren(...[equation, salvageBox, sources].filter(Boolean));
+  evidenceBody.replaceChildren(...[equation, eqExplainHost, salvageBox, sources].filter(Boolean));
 }
 
 async function run(preferredSku, opts = {}) {
@@ -1313,6 +1506,9 @@ async function openCase(id) {
     get('#catalog').value = inputs.catalog;
     useSaved(data.latest);
     state.sku = state.report.stock[0]?.sku ?? null;
+    if (activeView !== 'all' && activeView !== 'claim') {
+      setActiveView('claim', { scroll: false });
+    }
     renderFiles();
     renderGstr2bStatus();
     renderReport();
@@ -1393,6 +1589,7 @@ function renderCasesList() {
     row.append(text, controls);
     list.append(row);
   }
+  updateSubbarMeta();
 }
 
 async function refreshCases() {
@@ -1403,9 +1600,13 @@ async function refreshCases() {
     get('#case-count').textContent = `${cases.length} ${cases.length === 1 ? 'case' : 'cases'}`;
     refreshVaultHealth();
     renderCasesList();
+    updateSubbarMeta();
+    if (typeof refreshPrivacyCenter === 'function') refreshPrivacyCenter();
+    if (typeof refreshHistoryArchive === 'function') refreshHistoryArchive();
   } catch (error) {
     savedCasesCache = [];
     list.replaceChildren(el('li', error.message, 'empty'));
+    updateSubbarMeta();
   }
 }
 
@@ -1506,6 +1707,7 @@ get('#new-case').addEventListener('click', () => {
   resetReport();
   state.files = [];
   get('#reconcile-form').reset();
+  syncPrefsControls();
   get('#case-label').textContent = 'New stock reconciliation';
   get('#case-title').value = 'New stock reconciliation';
   get('#history').hidden = true;
@@ -1577,13 +1779,21 @@ async function stageUploadedFiles(fileList) {
     changed();
     renderFiles();
     opProgress.step('stage', 'ok', `Added ${added.length} document(s) to case`, 100);
-    opProgress.finish('ok', `Added ${added.length} document(s). Tap Reconcile stock to process.`, 'Documents added', added.map((f) => f.name).join(', '));
+    const canAutoReconcile = prefs.autoReconcile && Boolean(get('#start')?.value) && Boolean(get('#end')?.value);
+    if (canAutoReconcile) {
+      opProgress.finish('ok', `Added ${added.length} document(s). Auto-reconciling stock...`, 'Documents added', added.map((f) => f.name).join(', '));
+    } else {
+      opProgress.finish('ok', `Added ${added.length} document(s). Tap Reconcile stock to process.`, 'Documents added', added.map((f) => f.name).join(', '));
+    }
   } catch (error) {
     showNotice(error.message, true);
     opProgress.step('stage', 'fail', error.message);
     opProgress.finish('error', `Could not add files: ${error.message}`, 'File upload failed', error.message);
   } finally {
     busy(false);
+  }
+  if (prefs.autoReconcile && Boolean(get('#start')?.value) && Boolean(get('#end')?.value) && state.files.length && !state.busy) {
+    await run();
   }
 }
 
@@ -1613,29 +1823,33 @@ async function ingestScannedPhoto(name, base64) {
     return;
   }
   const approxKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
-  const autoSave = Boolean(get('#auto-save-scan')?.checked);
+  const autoSave = Boolean(prefs.autoSaveScan);
+  const allowLlm = Boolean(prefs.allowLlm);
   const steps = [
     { id: 'photo', text: `Photo received: ${name} (${approxKb} KB)` },
-    { id: 'extract', text: 'Vision / Text LLM + two-pass OCR & e-invoice QR extraction' },
+    { id: 'extract', text: allowLlm ? 'Vision / Text LLM + two-pass OCR & e-invoice QR extraction' : 'Local two-pass RapidOCR & e-invoice QR extraction (LLM off)' },
     { id: 'scan_db', text: 'Save extracted scan record to SQLite scan_extractions DB' },
     { id: 'reconcile', text: 'Reconcile stock balances & AI catalog matching' },
   ];
   if (autoSave) {
     steps.push({ id: 'vault_db', text: 'Seal version into SQLite Vault DB' });
   }
-  opProgress.start(`Scanning ${name}`, steps, 'Validating photo and sending to Vision LLM + OCR...');
+  opProgress.start(`Scanning ${name}`, steps, allowLlm ? 'Validating photo and sending to Vision LLM + OCR...' : 'Validating photo and running local two-pass OCR...');
   opProgress.step('photo', 'ok', `Photo ready: ${name} (${approxKb} KB)`, 15);
-  opProgress.step('extract', 'run', 'Running Vision/Text LLM (NVIDIA NIM / fallback) + local OCR...', 22);
-  opProgress.trickle(64, [
+  opProgress.step('extract', 'run', allowLlm ? 'Running Vision/Text LLM (NVIDIA NIM / fallback) + local OCR...' : 'Running local two-pass RapidOCR + ZBar QR...', 22);
+  opProgress.trickle(64, allowLlm ? [
     'Running local two-pass OCR & e-invoice QR check...',
     'Querying Vision / Text LLM (NVIDIA NIM / configured fallback)...',
     'Parsing supplier, GSTIN, invoice date & line items...',
     'Still extracting high-resolution scan (large Vision models can take 15-30s)...',
+  ] : [
+    'Running local two-pass RapidOCR & e-invoice QR check...',
+    'Parsing supplier, invoice date & line items locally...',
   ]);
   get('#op-progress')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
   busy(true);
-  showNotice(`Scanning "${name}" with Vision/Text LLM + two-pass OCR and saving to database...`);
+  showNotice(`Scanning "${name}" with ${allowLlm ? 'Vision/Text LLM + two-pass OCR' : 'local two-pass OCR'} and saving to database...`);
   let kind = 'invoice';
   let detectMethod = 'ocr';
   let detectDetail = '';
@@ -1651,7 +1865,7 @@ async function ingestScannedPhoto(name, base64) {
     const scanRes = await api('/api/scans', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, content: base64, allow_llm: true }),
+      body: JSON.stringify({ name, content: base64, allow_llm: allowLlm }),
     });
     opProgress.stopTrickle();
     const scan = scanRes?.scan || null;
@@ -1664,12 +1878,15 @@ async function ingestScannedPhoto(name, base64) {
     extractedItems = scan ? Number(scan.item_count || 0) : 0;
     detectedDate = (scan && scan.document_date) || (det && det.document_date) || '';
     const isLocalOcr = Boolean(scan && String(scan.provider || '').startsWith('local_ocr'));
+    const consentBlocked = Boolean(scanRes?.llm_consent_blocked);
     const failedProviders = Array.isArray(scanRes?.failed_providers) ? scanRes.failed_providers : [];
     const fallbackUsed = Boolean(scanRes?.fallback_used || scan?.fallback_used || extraction?.fallback_used);
     const metaParts = [];
     if (scan?.document_id) metaParts.push(`Doc ${scan.document_id}`);
-    if (scan?.supplier_gstin) metaParts.push(`GSTIN ${scan.supplier_gstin}`);
-    if (scan?.total_amount !== null && scan?.total_amount !== undefined) metaParts.push(`Total INR ${scan.total_amount}`);
+    const gstinVal = scan?.issuer_gstin || scan?.supplier_gstin;
+    if (gstinVal) metaParts.push(`GSTIN ${gstinVal}`);
+    const totalVal = scan?.invoice_total ?? scan?.total_amount;
+    if (totalVal !== null && totalVal !== undefined) metaParts.push(`Total INR ${totalVal}`);
     const metaSuffix = metaParts.length ? ` (${metaParts.join(', ')})` : '';
 
     if (extractedItems === 0) {
@@ -1686,7 +1903,15 @@ async function ingestScannedPhoto(name, base64) {
         `${name} was read via ${engineLabel}, but 0 line items were found. Retake in brighter light or review manually.`,
         'warn'
       );
-    } else if (isLocalOcr) {
+    } else if (isLocalOcr && consentBlocked) {
+      opProgress.step(
+        'extract',
+        'ok',
+        `DPDP LLM consent withdrawn -> extracted ${extractedItems} item(s) 100% locally via ${engineLabel}${metaSuffix}`,
+        68,
+        `Extracted ${extractedItems} item(s) locally via RapidOCR (DPDP offline enforcement)`
+      );
+    } else if (isLocalOcr && allowLlm) {
       hadWarn = true;
       const failPrefix = failedProviders.length ? `LLM providers unavailable (${failedProviders.join(', ')}) -> ` : 'LLM fallback triggered -> ';
       opProgress.step(
@@ -1856,20 +2081,33 @@ async function ingestScannedPhoto(name, base64) {
       );
     }
   }
+  refreshAiAndScans();
 }
 
-get('#scan-camera-btn')?.addEventListener('click', () => {
+function triggerCameraCapture(preferredTarget = null) {
   if (state.busy) return;
+  const target = preferredTarget || ((activeView === 'ledger' && window.D && window.D.current) ? 'ledger' : 'claim');
+  cameraScanTarget = target;
+  if (target === 'claim' && activeView !== 'all' && activeView !== 'claim') {
+    setActiveView('claim', { scroll: false });
+  }
   if (window.StockProofAndroid && typeof window.StockProofAndroid.openCameraScan === 'function') {
-    window.StockProofAndroid.openCameraScan('claim');
+    window.StockProofAndroid.openCameraScan(target);
   } else {
     get('#camera-capture-input')?.click();
   }
-});
+}
+
+get('#scan-camera-btn')?.addEventListener('click', () => triggerCameraCapture('claim'));
+get('#topbar-scan-btn')?.addEventListener('click', () => triggerCameraCapture());
+get('#hero-scan-btn')?.addEventListener('click', () => triggerCameraCapture('claim'));
+get('#archive-scan-btn')?.addEventListener('click', () => triggerCameraCapture('claim'));
 
 get('#camera-capture-input')?.addEventListener('change', async (event) => {
   const file = event.target.files?.[0];
   event.target.value = '';
+  const target = cameraScanTarget || 'claim';
+  cameraScanTarget = 'claim';
   if (!file || state.busy) return;
   if (file.size > 6 * 1024 * 1024) {
     const msg = 'Scanned photo must be no larger than 6 MB.';
@@ -1879,7 +2117,13 @@ get('#camera-capture-input')?.addEventListener('change', async (event) => {
   }
   try {
     const b64 = await readFile(file);
-    await ingestScannedPhoto(file.name || `scan-${Date.now()}.jpg`, b64);
+    const fileName = file.name || `scan-${Date.now()}.jpg`;
+    if (target === 'ledger' && typeof window.__spLedgerReceiveScan === 'function') {
+      await window.__spLedgerReceiveScan(fileName, b64);
+      refreshAiAndScans();
+    } else {
+      await ingestScannedPhoto(fileName, b64);
+    }
   } catch (error) {
     showNotice(error.message, true);
     opProgress.notify('Could not read photo', error.message, 'error');
@@ -1888,8 +2132,11 @@ get('#camera-capture-input')?.addEventListener('change', async (event) => {
 
 window.__spOnCameraScan = (name, base64, target) => {
   if (target === 'ledger' && typeof window.__spLedgerReceiveScan === 'function') {
-    window.__spLedgerReceiveScan(name, base64);
+    Promise.resolve(window.__spLedgerReceiveScan(name, base64)).finally(() => refreshAiAndScans());
     return;
+  }
+  if (activeView !== 'all' && activeView !== 'claim') {
+    setActiveView('claim', { scroll: false });
   }
   ingestScannedPhoto(name, base64);
 };
@@ -1996,6 +2243,9 @@ async function importVerifiedBundle() {
     get('#history').hidden = true;
     renderFiles();
     renderGstr2bStatus();
+    if (activeView !== 'all' && activeView !== 'claim') {
+      setActiveView('claim', { scroll: false });
+    }
     busy(false);
     if (await run()) {
       const origin = data.verification.registered
@@ -2051,7 +2301,1792 @@ get('#verify-file').addEventListener('change', (event) => {
   if (file) verifyFile(file);
 });
 
+/* --- Production App Navigation, Scans & AI Center, and Options Dialog --- */
+
+function renderAiStatus(llm) {
+  llmRouterStatus = llm || null;
+  const pill = get('#ai-engine-pill');
+  const badge = get('#ai-router-badge');
+  const note = get('#ai-router-note');
+  const kv = get('#ai-router-kv');
+  const llmEnabled = Boolean(prefs.allowLlm);
+  const configured = Boolean(llm && llm.configured);
+  if (pill) {
+    if (!llmEnabled) {
+      pill.textContent = 'AI: Local OCR (LLM paused)';
+      pill.className = 'pill pill-btn provisional';
+    } else if (configured) {
+      const count = Array.isArray(llm.configured_providers) ? llm.configured_providers.length : 1;
+      pill.textContent = count > 1 ? `AI: ${llm.provider_name} (+${count - 1})` : `AI: ${llm.provider_name}`;
+      pill.className = 'pill pill-btn reconciled';
+    } else {
+      pill.textContent = 'AI: Local OCR';
+      pill.className = 'pill pill-btn';
+    }
+  }
+  if (badge) {
+    if (!llmEnabled) {
+      badge.textContent = 'Local OCR mode';
+      badge.className = 'pill provisional';
+    } else if (configured) {
+      badge.textContent = llm.mutual_fallback ? 'Mutual fallback active' : 'Vision LLM active';
+      badge.className = 'pill reconciled';
+    } else {
+      badge.textContent = 'Local RapidOCR active';
+      badge.className = 'pill';
+    }
+  }
+  if (note) {
+    note.textContent = !llmEnabled
+      ? 'Vision and Text LLM calls are paused in Options. All camera scans run through deterministic local two-pass RapidOCR + e-invoice QR.'
+      : (llm?.note || 'Local two-pass RapidOCR + ZBar QR active.');
+  }
+  if (kv) {
+    kv.replaceChildren();
+    const providers = Array.isArray(llm?.configured_providers) && llm.configured_providers.length
+      ? llm.configured_providers.join(' -> ') + ' -> local_ocr'
+      : 'local_ocr (RapidOCR two-pass + ZBar QR)';
+    const entries = [
+      ['Primary engine', !llmEnabled ? 'Local RapidOCR + ZBar QR' : (llm?.provider_name || 'Local RapidOCR + ZBar QR')],
+      ['Active model', !llmEnabled ? 'RapidOCR-two-pass + ZBar-QR' : (llm?.model || 'RapidOCR-two-pass + ZBar-QR')],
+      ['Fallback ring', providers],
+      ['Stored scans', `${storedScansCache.length} in SQLite`],
+    ];
+    for (const [dtText, ddText] of entries) {
+      const item = el('div', undefined, 'ai-kv-item');
+      item.append(el('dt', dtText), el('dd', ddText));
+      kv.append(item);
+    }
+  }
+}
+
+async function inspectArchivedScan(scanId) {
+  if (state.busy || sourceDialog.open) return;
+  try {
+    const { scan } = await api(`/api/scans/${scanId}`);
+    if (!scan) throw new Error('Scan record could not be loaded.');
+    const extName = (scan.file_name || 'scan.jpg').toLowerCase().split('.').pop();
+    const images = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
+    const mime = images[extName] || (extName === 'pdf' ? 'application/pdf' : 'application/octet-stream');
+    if (scan.content) {
+      const bytes = Uint8Array.from(atob(scan.content), (ch) => ch.charCodeAt(0));
+      openedSource = { name: scan.file_name || `scan-${scan.id.slice(0, 8)}.jpg`, blob: new Blob([bytes], { type: mime }) };
+    } else {
+      openedSource = null;
+    }
+    get('#source-title').textContent = 'Stored scan inspection';
+    const refParts = [
+      scan.file_name,
+      kinds[scan.document_kind] || scan.document_kind,
+      scan.document_id ? `Doc ${scan.document_id}` : '',
+      scan.document_date || '',
+      `${scan.provider}:${scan.model}`,
+    ].filter(Boolean);
+    get('#source-reference').textContent = refParts.join(' / ');
+    const body = get('#source-dialog-body');
+    body.replaceChildren();
+
+    if (openedSource && images[extName]) {
+      const wrap = el('div', undefined, 'source-preview-wrap');
+      const frame = el('div', undefined, 'source-preview-frame');
+      const img = el('img');
+      img.alt = `Stored scan ${scan.file_name}`;
+      previewUrl = URL.createObjectURL(openedSource.blob);
+      img.src = previewUrl;
+      frame.append(img);
+      wrap.append(frame);
+      body.append(wrap);
+    }
+
+    const ext = scan.extracted || {};
+    const summaryPairs = [
+      ['Vendor / Issuer', scan.issuer || ext.issuer || '-'],
+      ['Supplier GSTIN', scan.issuer_gstin || ext.issuer_gstin || '-'],
+      ['Buyer', scan.buyer_name || ext.buyer_name || '-'],
+      ['Invoice total', scan.invoice_total !== null && scan.invoice_total !== undefined ? `INR ${scan.invoice_total}` : '-'],
+      ['Document ID', scan.document_id || ext.document_id || '-'],
+      ['Document date', scan.document_date || ext.document_date || '-'],
+    ];
+    const kv = el('dl', undefined, 'ai-kv');
+    for (const [k, v] of summaryPairs) {
+      const cell = el('div', undefined, 'ai-kv-item');
+      cell.append(el('dt', k), el('dd', String(v)));
+      kv.append(cell);
+    }
+    body.append(kv);
+
+    const items = Array.isArray(ext.items) ? ext.items : [];
+    if (items.length) {
+      body.append(el('p', `Extracted line items (${items.length}):`, 'small'));
+      body.append(dataTable(
+        ['Item', 'Qty', 'Unit', 'Pack factor', 'Unit rate', 'OCR check'],
+        items.map((it) => ({
+          cells: [
+            it.sku ? `${it.item} (${it.sku})` : (it.item || '-'),
+            String(it.quantity || '-'),
+            it.unit || '-',
+            it.units_per_pack ? String(it.units_per_pack) : '-',
+            it.unit_cost ? String(it.unit_cost) : '-',
+            it.ocr_corroborated === false ? 'Review digits' : 'Corroborated',
+          ],
+        })),
+        'Extracted scan items'
+      ));
+    } else {
+      body.append(el('p', 'No structured line items were extracted for this scan.', 'small'));
+    }
+
+    const chain = Array.isArray(ext.fallback_chain) ? ext.fallback_chain : [];
+    if (chain.length) {
+      const chainText = chain.map((step) => {
+        const status = step.ok ? 'OK' : `FAIL (${step.error || 'error'})`;
+        const lat = step.latency_ms ? ` ${step.latency_ms}ms` : '';
+        return `${step.tier || step.mode}: ${step.provider}:${step.model} -> ${status}${lat}`;
+      }).join('\n');
+      const traceDetails = el('details', undefined, 'source');
+      const sum = el('summary');
+      sum.append(el('strong', `Extraction router trace (${chain.length} stage${chain.length === 1 ? '' : 's'})`), el('span', `${scan.provider}:${scan.model}`));
+      traceDetails.append(sum, el('pre', chainText));
+      body.append(traceDetails);
+    }
+
+    if (scan.ocr_text) {
+      const ocrDetails = el('details', undefined, 'source');
+      const sum = el('summary');
+      sum.append(el('strong', 'Local two-pass OCR reference text'), el('span', 'Verbatim lines'));
+      ocrDetails.append(sum, el('pre', scan.ocr_text));
+      body.append(ocrDetails);
+    }
+
+    body.append(el('p', `SHA-256: ${scan.file_hash} / Stored ${scan.created_at}`, 'small'));
+    get('#source-download').hidden = !openedSource;
+    sourceDialog.showModal();
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not open scan', error.message, 'error');
+  }
+}
+
+async function stageArchivedScanIntoCase(scanId) {
+  if (state.busy) return;
+  if (state.files.length >= 50) {
+    const msg = 'This case already has 50 files. Remove a file or start a blank case first.';
+    showNotice(msg, true);
+    opProgress.notify('Case file limit reached', msg, 'error');
+    return;
+  }
+  busy(true);
+  try {
+    const { scan } = await api(`/api/scans/${scanId}`);
+    if (!scan || !scan.content) throw new Error('Stored scan binary is unavailable in this vault.');
+    const kind = scan.document_kind || 'invoice';
+    const detectedDate = scan.document_date || '';
+    const detectDetail = `Restored from scan archive (${scan.provider}:${scan.model}, ${scan.item_count || 0} item(s))`;
+    state.files.push({
+      id: ++sequence,
+      name: scan.file_name || `scan-${scan.id.slice(0, 8)}.jpg`,
+      kind,
+      content: scan.content,
+      detectMethod: 'content',
+      detectDetail,
+      detectedDate,
+    });
+    const startInput = get('#start');
+    const endInput = get('#end');
+    if (detectedDate) {
+      if (startInput && !startInput.value) startInput.value = detectedDate;
+      if (endInput && (!endInput.value || detectedDate > endInput.value)) endInput.value = detectedDate;
+      if (startInput && startInput.value && detectedDate < startInput.value) startInput.value = detectedDate;
+    }
+    changed(false);
+    renderFiles();
+    if (activeView === 'scans') {
+      setActiveView('claim', { scroll: false });
+    }
+    showNotice(`Added archived scan "${scan.file_name}" (${kinds[kind] || kind}) to the current case.`);
+    opProgress.notify('Added scan to case', `${scan.file_name} staged into Case documents.`, 'ok');
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not stage scan', error.message, 'error');
+    busy(false);
+    return;
+  }
+  busy(false);
+  if (prefs.autoReconcile && Boolean(get('#start')?.value) && Boolean(get('#end')?.value)) {
+    await run();
+  }
+}
+
+async function deleteArchivedScan(scan) {
+  if (state.busy) return;
+  const label = scan.document_id ? `${scan.file_name} (${scan.document_id})` : scan.file_name;
+  if (!window.confirm(`Delete stored scan "${label}" from the scan archive? Sealed cases that already include this file are not affected.`)) {
+    return;
+  }
+  try {
+    await api(`/api/scans/${scan.id}`, { method: 'DELETE' });
+    opProgress.finish('ok', `Deleted stored scan ${label}.`, 'Stored scan deleted', `${label} removed from scan archive.`);
+    await refreshAiAndScans();
+    refreshVaultHealth();
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not delete scan', error.message, 'error');
+  }
+}
+
+function renderScanArchive() {
+  const host = get('#scan-archive-body');
+  const countEl = get('#scan-archive-count');
+  const searchEl = get('#scan-search');
+  if (countEl) {
+    countEl.textContent = `${storedScansCache.length} ${storedScansCache.length === 1 ? 'stored scan' : 'stored scans'}`;
+  }
+  if (!host) return;
+  host.replaceChildren();
+  if (!storedScansCache.length) {
+    host.append(el('p', 'No camera scans stored in this database yet. Use Quick scan or Scan invoice (Camera) to extract and archive an invoice.', 'empty'));
+    return;
+  }
+  const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
+  const filtered = q
+    ? storedScansCache.filter((s) =>
+        `${s.file_name} ${s.issuer} ${s.document_id} ${s.issuer_gstin} ${s.buyer_name} ${s.provider} ${s.model} ${s.document_kind} ${s.document_date}`
+          .toLowerCase()
+          .includes(q)
+      )
+    : storedScansCache;
+  if (!filtered.length) {
+    host.append(el('p', 'No stored scans match that search filter.', 'empty'));
+    return;
+  }
+  const ul = el('ul', undefined, 'scan-list');
+  ul.setAttribute('aria-label', 'Stored camera scans');
+  for (const scan of filtered) {
+    const li = el('li', undefined, 'scan-row');
+    const main = el('div', undefined, 'scan-row-main');
+    const titleRow = el('div', undefined, 'scan-row-title');
+    const heading = scan.issuer ? `${scan.issuer} (${scan.file_name})` : scan.file_name;
+    titleRow.append(
+      el('strong', heading),
+      el('span', kinds[scan.document_kind] || scan.document_kind || 'Invoice', 'pill'),
+      el('span', `${scan.provider}:${scan.model}`, `pill ${String(scan.provider || '').startsWith('local_ocr') ? 'provisional' : 'reconciled'}`)
+    );
+    const metaBits = [
+      scan.document_id ? `Doc ${scan.document_id}` : '',
+      scan.document_date ? `Date ${scan.document_date}` : '',
+      scan.issuer_gstin ? `GSTIN ${scan.issuer_gstin}` : '',
+      `${scan.item_count || 0} item(s)`,
+      scan.invoice_total !== null && scan.invoice_total !== undefined ? `INR ${scan.invoice_total}` : '',
+      scan.created_at ? `Saved ${scan.created_at}` : '',
+    ].filter(Boolean);
+    main.append(titleRow, el('p', metaBits.join(' | '), 'scan-row-meta'));
+
+    const actions = el('div', undefined, 'file-controls');
+    const inspectBtn = button('Inspect', () => inspectArchivedScan(scan.id), 'secondary');
+    inspectBtn.setAttribute('aria-label', `Inspect scan ${scan.file_name}`);
+    const stageBtn = button('Add to case', () => stageArchivedScanIntoCase(scan.id), 'secondary');
+    stageBtn.setAttribute('aria-label', `Add scan ${scan.file_name} to case`);
+    const delBtn = button('Delete', () => deleteArchivedScan(scan), 'text-button');
+    delBtn.setAttribute('aria-label', `Delete scan ${scan.file_name}`);
+    actions.append(inspectBtn, stageBtn, delBtn);
+    li.append(main, actions);
+    ul.append(li);
+  }
+  host.append(ul);
+}
+
+let scansRefreshInFlight = null;
+
+async function refreshAiAndScans(options = {}) {
+  if (scansRefreshInFlight && !options.manual) {
+    return scansRefreshInFlight;
+  }
+  const runFetch = (async () => {
+    try {
+      const data = await api('/api/scans');
+      storedScansCache = Array.isArray(data.scans) ? data.scans : [];
+      renderAiStatus(data.llm);
+      renderScanArchive();
+      updateSubbarMeta();
+      if (typeof refreshHistoryArchive === 'function') refreshHistoryArchive();
+      if (options.manual) {
+        opProgress.notify('Scan archive refreshed', `${storedScansCache.length} stored scan(s) loaded from SQLite.`, 'ok');
+      }
+    } catch (error) {
+      if (options.manual) {
+        opProgress.notify('Could not load scan archive', error.message, 'error');
+      }
+    } finally {
+      if (scansRefreshInFlight === runFetch) scansRefreshInFlight = null;
+    }
+  })();
+  scansRefreshInFlight = runFetch;
+  return runFetch;
+}
+
+async function probeAiProviders() {
+  const optDlg = get('#options-dialog');
+  if (optDlg && optDlg.open) optDlg.close();
+  if (activeView !== 'all' && activeView !== 'scans') {
+    setActiveView('scans', { scrollTarget: '#ai-scans' });
+  }
+  const host = get('#ai-probe-results');
+  opProgress.start(
+    'Probing configured AI providers',
+    [{ id: 'probe', text: 'Querying live model catalogs and ranking Vision/Text models' }],
+    'Pinging configured API keys and discovering models...'
+  );
+  opProgress.step('probe', 'run', undefined, 40);
+  try {
+    const res = await api('/api/llm/probe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const providers = Array.isArray(res.providers) ? res.providers : [];
+    if (host) {
+      host.hidden = false;
+      host.replaceChildren();
+      if (!providers.length) {
+        host.append(el('p', 'No external LLM API keys configured in .env. Local two-pass RapidOCR + e-invoice QR is active and ready.', 'small'));
+      } else {
+        host.append(el('p', `Live provider probe: ${res.healthy_count}/${res.configured_count} provider(s) healthy.`, 'small'));
+        host.append(dataTable(
+          ['Provider', 'Status', 'Models', 'Top Vision model', 'Top Text model', 'Latency'],
+          providers.map((p) => ({
+            cells: [
+              `${p.name} (${p.provider})`,
+              el('span', p.ok ? 'Online' : 'Error', `pill ${p.ok ? 'reconciled' : 'held'}`),
+              String(p.total_models || 0),
+              p.selected_vision || (p.error ? p.error : '-'),
+              p.selected_text || '-',
+              `${p.latency_ms} ms`,
+            ],
+          })),
+          'Live AI provider probe results'
+        ));
+      }
+    }
+    await refreshAiAndScans();
+    const summary = providers.length
+      ? `${res.healthy_count}/${res.configured_count} configured LLM provider(s) online.`
+      : '0 external LLM keys configured; local two-pass RapidOCR is online.';
+    const stateLevel = (!providers.length || res.healthy_count === res.configured_count) ? 'ok' : (res.healthy_count > 0 ? 'warn' : 'error');
+    opProgress.step('probe', stateLevel === 'error' ? 'fail' : stateLevel, summary, 100);
+    opProgress.finish(stateLevel, summary, 'AI provider check complete', summary);
+  } catch (error) {
+    opProgress.step('probe', 'fail', error.message);
+    opProgress.finish('error', error.message, 'AI provider probe failed', error.message);
+  }
+}
+
+async function runVaultAudit() {
+  const optDlg = get('#options-dialog');
+  if (optDlg && optDlg.open) optDlg.close();
+  opProgress.start(
+    'Running SQLite Vault SHA-256 audit',
+    [{ id: 'audit', text: 'Recomputing version seals, raw blob hashes and hash-chained audit log' }],
+    'Verifying cryptographic integrity of local SQLite vault...'
+  );
+  opProgress.step('audit', 'run', undefined, 45);
+  try {
+    const health = await api('/api/vault/health');
+    await refreshVaultHealth();
+    if (health.ok) {
+      const msg = `Intact: ${health.versions_checked} sealed version(s), ${health.blobs_checked ?? 0} blob(s), ${health.audit_entries} hash-chained audit entries verified.`;
+      opProgress.step('audit', 'ok', msg, 100);
+      opProgress.finish('ok', msg, 'Vault SHA-256 audit passed', msg);
+    } else {
+      const msg = `Integrity issues detected (${health.problems.length}): ${health.problems.join('; ')}`;
+      opProgress.step('audit', 'fail', msg, 100);
+      opProgress.finish('error', msg, 'Vault audit found issues', msg);
+    }
+  } catch (error) {
+    opProgress.step('audit', 'fail', error.message);
+    opProgress.finish('error', error.message, 'Vault audit failed', error.message);
+  }
+}
+
+function openOptionsDialog() {
+  const dlg = get('#options-dialog');
+  if (!dlg) return;
+  syncPrefsControls();
+  syncMenuSectionCards();
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute('open', '');
+  }
+}
+
+sourceDialog.addEventListener('close', () => {
+  get('#source-title').textContent = 'Original source';
+  get('#source-download').hidden = false;
+});
+
+for (const btn of document.querySelectorAll('.nav-tab[data-view], .m-nav-btn[data-view]')) {
+  btn.addEventListener('click', () => setActiveView(btn.dataset.view));
+}
+get('#brand-home')?.addEventListener('click', (event) => {
+  event.preventDefault();
+  setActiveView('all');
+});
+get('#ai-engine-pill')?.addEventListener('click', () => setActiveView('scans', { scrollTarget: '#ai-scans' }));
+get('#options-menu-btn')?.addEventListener('click', openOptionsDialog);
+get('#m-nav-more-btn')?.addEventListener('click', openOptionsDialog);
+
+// Export dropdown toggle
+const exportMenuBtn = get('#export-menu-btn');
+const exportDropdown = get('#export-dropdown-menu');
+if (exportMenuBtn && exportDropdown) {
+  exportMenuBtn.addEventListener('click', () => {
+    exportDropdown.hidden = !exportDropdown.hidden;
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.export-dropdown')) exportDropdown.hidden = true;
+  });
+  for (const opt of exportDropdown.querySelectorAll('.export-opt')) {
+    opt.addEventListener('click', () => { exportDropdown.hidden = true; });
+  }
+}
+
+get('#cmd-start-blank')?.addEventListener('click', () => {
+  if (state.busy) return;
+  if (activeView !== 'all' && activeView !== 'claim') setActiveView('claim', { scroll: false });
+  get('#new-case')?.click();
+  opProgress.notify('Blank case ready', 'Add or scan invoices to start a new stock reconciliation.', 'info');
+});
+get('#cmd-sample-case')?.addEventListener('click', async () => {
+  if (state.busy) return;
+  if (activeView !== 'all' && activeView !== 'claim') setActiveView('claim', { scroll: false });
+  await loadDemo();
+});
+get('#cmd-jump-verify')?.addEventListener('click', () => {
+  if (activeView !== 'all' && activeView !== 'vault') setActiveView('vault', { scroll: false });
+  get('#verify-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  get('#verify-file')?.focus();
+});
+get('#cmd-audit-vault')?.addEventListener('click', runVaultAudit);
+get('#cmd-probe-ai')?.addEventListener('click', probeAiProviders);
+get('#cmd-history-rag')?.addEventListener('click', () => setActiveView('history', { scrollTarget: '#history-rag' }));
+get('#cmd-privacy-center')?.addEventListener('click', () => setActiveView('privacy', { scrollTarget: '#privacy-dpdp' }));
+for (const card of document.querySelectorAll('#menu-section-grid [data-menu-view]')) {
+  card.addEventListener('click', () => {
+    const optDlg = get('#options-dialog');
+    if (optDlg && optDlg.open) optDlg.close();
+    setActiveView(card.dataset.menuView);
+  });
+}
+
+/* --- Privacy, DPDP Compliance & PII Redaction Center --- */
+
+const SAMPLE_PII_VECTOR = [
+  'Supplier: Shree Kirana Wholesale, GSTIN 27ABCDE1234F1Z5, PAN ABCDE1234F',
+  'Owner ID: Aadhaar 1234 5678 9012 / VID 9876-5432-1098-7654',
+  'Bank: IFSC HDFC0001234, A/c No: 50100234987612, UPI kirana.pay@paytm',
+  'Contact: billing@shreekirana.in, Mobile +91 98765 43210, Hindi \u096f\u096e\u096d\u096c\u096b\u096a\u0969\u0968\u0967\u0966, STD 0124-4567890',
+  'Counted line: Inv VG-2048 | Date 2026-11-16 | SKU TEA-250 Cardamom Tea 250 g | 10 cartons x 12 packs',
+].join('\n');
+
+let privacyOverviewCache = null;
+let privacyRefreshInFlight = null;
+
+function formatByteSize(bytes) {
+  const n = Number(bytes || 0);
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+async function withdrawPrivacyConsent(consent) {
+  if (state.busy) return;
+  const shareNote = consent.active_shares > 0
+    ? ` This will immediately revoke ${consent.active_shares} active surveyor review link(s).`
+    : '';
+  if (!window.confirm(`Withdraw DPDP consent "${consent.purpose}" for ${consent.subject_label}?${shareNote}`)) {
+    return;
+  }
+  try {
+    const res = await api('/api/privacy/withdraw-consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject_id: consent.subject_id, consent_id: consent.id }),
+    });
+    const detail = res.revoked_shares > 0
+      ? `Withdrew ${consent.purpose} and atomically revoked ${res.revoked_shares} active share link(s).`
+      : `Withdrew ${consent.purpose} consent.`;
+    showNotice(detail);
+    opProgress.finish('ok', detail, 'DPDP consent withdrawn', detail);
+    await refreshPrivacyCenter();
+    await refreshCases();
+    if (state.caseId && state.caseId === consent.subject_id) {
+      await openCase(state.caseId);
+    }
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not withdraw consent', error.message, 'error');
+  }
+}
+
+function renderPrivacyCenter(data) {
+  privacyOverviewCache = data;
+  const res = data.residency || {};
+  const cnt = data.counts || {};
+  const llmC = data.cloud_llm_consent || { allowed: true, state: 'ready_until_withdrawn' };
+
+  const statRes = get('#dpdp-stat-residency');
+  if (statRes) {
+    statRes.textContent = `Local SQLite (${res.db_file || 'stockproof.sqlite3'}, ${formatByteSize(res.db_bytes)})`;
+  }
+  const statCon = get('#dpdp-stat-consents');
+  if (statCon) {
+    statCon.textContent = `${cnt.active_consents || 0} active / ${cnt.withdrawn_consents || 0} withdrawn`;
+  }
+  const statShares = get('#dpdp-stat-shares');
+  if (statShares) {
+    statShares.textContent = `${cnt.active_shares || 0} active (${cnt.masked_active_shares || 0} PII-masked) / ${cnt.inactive_shares || 0} closed`;
+  }
+  const statLlm = get('#dpdp-stat-llm');
+  if (statLlm) {
+    statLlm.textContent = llmC.allowed
+      ? (llmC.state === 'granted' ? 'Explicitly granted (Zero-retention)' : 'Permitted (Zero-retention headers)')
+      : 'Withdrawn (100% Offline OCR enforced)';
+  }
+
+  const llmPill = get('#dpdp-llm-consent-pill');
+  if (llmPill) {
+    llmPill.textContent = llmC.allowed
+      ? (llmC.state === 'granted' ? 'Consent active' : 'Zero-retention active')
+      : 'Withdrawn - Offline only';
+    llmPill.className = `pill ${llmC.allowed ? 'reconciled' : 'held'}`;
+  }
+
+  const storagePill = get('#dpdp-storage-pill');
+  if (storagePill) {
+    storagePill.textContent = res.secure_delete_pragma ? 'PRAGMA secure_delete = ON' : 'SQLite local';
+    storagePill.className = `pill ${res.secure_delete_pragma ? 'reconciled' : 'provisional'}`;
+  }
+
+  const storageSum = get('#dpdp-storage-summary');
+  if (storageSum) {
+    storageSum.textContent = `On-device footprint: ${cnt.cases || 0} saved case(s), ${cnt.sealed_versions || 0} sealed version(s), ${cnt.shops || 0} shop(s), ${cnt.ledger_entries || 0} ledger document(s), ${cnt.stored_scans || 0} stored scan(s), ${cnt.stored_blobs || 0} content-addressed blob(s) (${formatByteSize(cnt.blob_bytes)}), ${res.audit_entries || 0} hash-chained content-free audit entries (${res.audit_chain_intact ? 'chain verified' : 'check needed'}).`;
+  }
+
+  const sealIn = get('#dpdp-seal-input');
+  if (sealIn && !sealIn.value.trim()) {
+    sealIn.value = data.latest_seal || '0'.repeat(64);
+  }
+
+  const consentsHost = get('#dpdp-consents-body');
+  if (consentsHost) {
+    consentsHost.replaceChildren();
+    const consents = Array.isArray(data.consents) ? data.consents : [];
+    if (!consents.length) {
+      consentsHost.append(el('p', 'No explicit consent records stored yet. Issue a surveyor link or click Record explicit LLM consent above to log an audited entry.', 'empty'));
+    } else {
+      consentsHost.append(dataTable(
+        ['Purpose', 'Subject', 'Notice', 'Status', 'Granted (UTC)', 'Action'],
+        consents.map((c) => {
+          const badge = el(
+            'span',
+            c.state === 'active'
+              ? (c.active_shares > 0 ? `Active (${c.active_shares} link)` : 'Active')
+              : 'Withdrawn',
+            `pill ${c.state === 'active' ? 'reconciled' : 'held'}`
+          );
+          const act = c.state === 'active'
+            ? button('Withdraw', () => withdrawPrivacyConsent(c), 'text-button')
+            : el('span', c.withdrawn_at || '-', 'small');
+          return {
+            cells: [
+              c.purpose,
+              c.subject_label,
+              c.notice_version,
+              badge,
+              c.granted_at,
+              act,
+            ],
+          };
+        }),
+        'DPDP purpose consent ledger'
+      ));
+    }
+  }
+}
+
+async function refreshPrivacyCenter(options = {}) {
+  if (privacyRefreshInFlight && !options.manual) {
+    return privacyRefreshInFlight;
+  }
+  const runFetch = (async () => {
+    try {
+      const data = await api('/api/privacy/overview');
+      renderPrivacyCenter(data);
+      if (options.manual) {
+        opProgress.notify('DPDP posture refreshed', 'Verified local SQLite residency, consent ledger, and active share links.', 'ok');
+      }
+    } catch (error) {
+      if (options.manual) {
+        opProgress.notify('Could not refresh DPDP posture', error.message, 'error');
+      }
+    } finally {
+      if (privacyRefreshInFlight === runFetch) privacyRefreshInFlight = null;
+    }
+  })();
+  privacyRefreshInFlight = runFetch;
+  return runFetch;
+}
+
+async function updateWorkspaceLlmConsent(grant) {
+  try {
+    await api('/api/privacy/llm-consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant: Boolean(grant) }),
+    });
+    prefs.allowLlm = Boolean(grant);
+    savePrefs();
+    syncPrefsControls();
+    renderAiStatus(llmRouterStatus);
+    await refreshPrivacyCenter();
+    const msg = grant
+      ? 'Recorded explicit DPDP consent (cloud_llm_extraction) with zero-retention headers.'
+      : 'Withdrew external LLM consent. Server now enforces 100% offline RapidOCR + ZBar QR for all scans.';
+    showNotice(msg);
+    opProgress.notify(grant ? 'LLM scan consent recorded' : 'LLM consent withdrawn', msg, 'ok');
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Consent update failed', error.message, 'error');
+  }
+}
+
+async function runRedactionPreview() {
+  const input = get('#dpdp-redact-input');
+  const outBox = get('#dpdp-redact-output');
+  if (!input || !outBox) return;
+  const text = input.value;
+  try {
+    const res = await api('/api/privacy/redact-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }),
+    });
+    outBox.hidden = false;
+    outBox.replaceChildren();
+    outBox.append(
+      el('strong', `Masked ${res.total_masked} personal/tax/banking identifier(s) while preserving stock quantities, SKUs and dates:`),
+      el('pre', res.redacted_text || '(empty)')
+    );
+    const counts = res.counts || {};
+    const tagRow = el('div', undefined, 'dpdp-tag-row');
+    const entries = Object.entries(counts);
+    if (entries.length) {
+      for (const [cat, count] of entries) {
+        tagRow.append(el('span', `${cat.toUpperCase()}: ${count} masked`, 'pill reconciled'));
+      }
+    } else {
+      tagRow.append(el('span', '0 PII tokens detected in sample', 'pill'));
+    }
+    outBox.append(tagRow);
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Redaction test failed', error.message, 'error');
+  }
+}
+
+async function probeSealRegistryZeroLeak() {
+  const input = get('#dpdp-seal-input');
+  const out = get('#dpdp-seal-output');
+  if (!input || !out) return;
+  const seal = input.value.trim().toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(seal)) {
+    const msg = 'Enter a 64-character lowercase hexadecimal SHA-256 seal.';
+    showNotice(msg, true);
+    opProgress.notify('Invalid seal format', msg, 'warn');
+    return;
+  }
+  try {
+    const res = await api(`/verify/${seal}`);
+    out.hidden = false;
+    out.textContent = `GET /verify/${seal}\n` + JSON.stringify(res, null, 2);
+  } catch (error) {
+    out.hidden = false;
+    out.textContent = `Error: ${error.message}`;
+  }
+}
+
+async function revokeAllSurveyorShares() {
+  if (!window.confirm('Withdraw all active claim_evidence_share consents and immediately revoke every active surveyor link across this vault?')) {
+    return;
+  }
+  try {
+    const res = await api('/api/privacy/revoke-all-shares', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const msg = `Revoked ${res.revoked_shares} surveyor link(s) and withdrew ${res.withdrawn_consents} sharing consent(s).`;
+    showNotice(msg);
+    opProgress.finish('ok', msg, 'All surveyor shares revoked', msg);
+    await refreshPrivacyCenter();
+    await refreshCases();
+    if (state.caseId) await openCase(state.caseId);
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not revoke shares', error.message, 'error');
+  }
+}
+
+async function purgeAllStoredScans() {
+  if (!window.confirm('Purge all stored camera scan records from scan_extractions, prune unreferenced image blobs, and compact SQLite pages? Sealed cases are not affected.')) {
+    return;
+  }
+  try {
+    const res = await api('/api/privacy/purge-scans', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const msg = `Purged ${res.purged_scans} stored scan(s), zeroed ${res.pruned_blobs} unreferenced blob(s), and compacted SQLite disk pages.`;
+    showNotice(msg);
+    opProgress.finish('ok', msg, 'Scan archive purged', msg);
+    await refreshAiAndScans();
+    await refreshPrivacyCenter();
+    await refreshVaultHealth();
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not purge scans', error.message, 'error');
+  }
+}
+
+async function eraseEntireLocalVault() {
+  const confirmIn = get('#dpdp-erase-confirm-input');
+  const phrase = (confirmIn?.value || '').trim();
+  if (phrase !== 'ERASE LOCAL VAULT') {
+    showNotice('Type exact phrase ERASE LOCAL VAULT first.', true);
+    return;
+  }
+  if (!window.confirm('Permanently erase ALL saved cases, sealed versions, shares, shops, ledger entries, scans, consents, and blobs from this local SQLite vault? This cannot be undone.')) {
+    return;
+  }
+  try {
+    const res = await api('/api/privacy/erase-all', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: phrase }),
+    });
+    if (confirmIn) confirmIn.value = '';
+    const btn = get('#dpdp-erase-vault-btn');
+    if (btn) btn.disabled = true;
+    get('#history').hidden = true;
+    state.caseId = null;
+    state.saved = null;
+    renderSeal();
+    const msg = `Erased ${res.cases_erased} case(s), ${res.shops_erased} shop(s), ${res.scans_erased} scan(s), ${res.shares_erased} share(s), and ${res.blobs_erased} blob(s) with secure_delete + VACUUM.`;
+    showNotice(msg);
+    opProgress.finish('ok', msg, 'Local vault erased', msg);
+    await refreshCases();
+    await refreshAiAndScans();
+    await refreshPrivacyCenter();
+    if (typeof window.initDashboard === 'function') window.initDashboard();
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Vault erasure failed', error.message, 'error');
+  }
+}
+
+function downloadDpdpRegister() {
+  const payload = {
+    exported_at: new Date().toISOString(),
+    product: 'StockProof Local Evidence Suite',
+    framework: 'India Digital Personal Data Protection (DPDP) Act 2023 & MeitY DPDP Rules 2025',
+    overview: privacyOverviewCache,
+    llm_router: llmRouterStatus,
+  };
+  const day = new Date().toISOString().slice(0, 10);
+  saveBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), `stockproof-dpdp-register-${day}.json`);
+  opProgress.notify('DPDP register exported', `Saved stockproof-dpdp-register-${day}.json`, 'ok');
+}
+
+const redactInputEl = get('#dpdp-redact-input');
+if (redactInputEl && !redactInputEl.value) {
+  redactInputEl.value = SAMPLE_PII_VECTOR;
+}
+
+get('#dpdp-refresh-btn')?.addEventListener('click', () => refreshPrivacyCenter({ manual: true }));
+get('#dpdp-export-register-btn')?.addEventListener('click', downloadDpdpRegister);
+get('#dpdp-revoke-all-btn')?.addEventListener('click', revokeAllSurveyorShares);
+get('#dpdp-erase-shares-btn')?.addEventListener('click', revokeAllSurveyorShares);
+get('#dpdp-purge-scans-btn')?.addEventListener('click', purgeAllStoredScans);
+get('#dpdp-grant-llm-btn')?.addEventListener('click', () => updateWorkspaceLlmConsent(true));
+get('#dpdp-withdraw-llm-btn')?.addEventListener('click', () => updateWorkspaceLlmConsent(false));
+get('#dpdp-redact-run-btn')?.addEventListener('click', runRedactionPreview);
+get('#dpdp-redact-sample-btn')?.addEventListener('click', () => {
+  if (redactInputEl) redactInputEl.value = SAMPLE_PII_VECTOR;
+  runRedactionPreview();
+});
+get('#dpdp-seal-probe-btn')?.addEventListener('click', probeSealRegistryZeroLeak);
+get('#dpdp-erase-confirm-input')?.addEventListener('input', (event) => {
+  const btn = get('#dpdp-erase-vault-btn');
+  if (btn) btn.disabled = event.target.value.trim() !== 'ERASE LOCAL VAULT';
+});
+get('#dpdp-erase-vault-btn')?.addEventListener('click', eraseEntireLocalVault);
+
+/* --- Multilingual AI Copilot Chat, Hands-Free Voice (Mic + Speaker), and Inline AI Briefs --- */
+
+const chatHistory = [];
+let chatBusy = false;
+
+function currentLangCode() {
+  return window.StockProofI18n ? window.StockProofI18n.getLanguage() : 'en-IN';
+}
+
+function renderInlineBriefBox(hostEl, data) {
+  if (!hostEl) return;
+  hostEl.hidden = false;
+  hostEl.replaceChildren();
+  if (data.rtl) hostEl.setAttribute('dir', 'rtl');
+  else hostEl.removeAttribute('dir');
+  const head = el('div', undefined, 'ai-inline-head');
+  const engineTag = el('span', `${data.native_name || data.language} / ${data.provider}:${data.model}`, 'pill reconciled');
+  const controls = el('div', undefined, 'source-actions');
+  const listenLabel = window.StockProofI18n ? window.StockProofI18n.t('chat_listen', 'Listen') : 'Listen';
+  const listenBtn = button(listenLabel, () => {
+    if (window.StockProofVoice) window.StockProofVoice.speak(data.reply, data.language);
+  }, 'secondary');
+  const stopBtn = button('Stop', () => {
+    if (window.StockProofVoice) window.StockProofVoice.stopSpeaking();
+  }, 'text-button');
+  const closeBtn = button('Hide', () => {
+    if (window.StockProofVoice) window.StockProofVoice.stopSpeaking();
+    hostEl.hidden = true;
+  }, 'text-button');
+  controls.append(listenBtn, stopBtn, closeBtn);
+  head.append(engineTag, controls);
+  const body = el('div', data.reply || '', 'ai-inline-text');
+  hostEl.append(head, body);
+}
+
+async function requestInlineAiBrief(mode, hostEl, opts = {}) {
+  if (!hostEl) return null;
+  hostEl.hidden = false;
+  hostEl.replaceChildren(el('p', 'Generating grounded AI briefing in your selected language...', 'small'));
+  const lang = currentLangCode();
+  try {
+    const res = await api('/api/llm/assist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode,
+        language: lang,
+        allow_llm: Boolean(prefs.allowLlm),
+        sku: opts.sku || state.sku || '',
+        report: state.report,
+        active_case_title: get('#case-title')?.value || get('#case-label')?.textContent || '',
+        extra: opts.extra || null,
+      }),
+    });
+    renderInlineBriefBox(hostEl, res);
+    if (opts.autoSpeak && window.StockProofVoice) {
+      window.StockProofVoice.speak(res.reply, res.language || lang);
+    }
+    return res;
+  } catch (error) {
+    hostEl.replaceChildren(el('p', `AI summary failed: ${error.message}`, 'small'));
+    opProgress.notify('AI briefing failed', error.message, 'error');
+    return null;
+  }
+}
+
+window.StockProofRequestAiBrief = requestInlineAiBrief;
+
+function runGroundedChatAction(act) {
+  if (!act || typeof act !== 'object') return;
+  const dlg = get('#ai-chat-dialog');
+  if (dlg && dlg.open) dlg.close();
+  if (act.type === 'set_view' && act.view) {
+    setActiveView(act.view);
+    return;
+  }
+  if (act.type === 'open_review_tab') {
+    if (activeView !== 'all' && activeView !== 'claim') setActiveView('claim', { scroll: false });
+    state.section = 'review';
+    if (state.report) renderReport();
+    get('#report')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (act.type === 'select_sku' && act.sku) {
+    if (activeView !== 'all' && activeView !== 'claim') setActiveView('claim', { scroll: false });
+    state.sku = act.sku;
+    if (state.report) renderReport();
+    get('#evidence')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  if (act.type === 'inspect_history' && act.file_hash) {
+    inspectHistoryItem(act.file_hash);
+  }
+}
+
+function appendChatMessage(role, content, meta = {}) {
+  const feed = get('#chat-messages');
+  if (!feed) return;
+  const card = el('div', undefined, `chat-msg ${role === 'user' ? 'chat-msg-user' : 'chat-msg-ai'}`);
+  if (meta.rtl) card.setAttribute('dir', 'rtl');
+  if (role === 'assistant') {
+    const head = el('div', undefined, 'chat-msg-head');
+    const provLabel = meta.provider ? `${meta.native_name || meta.language} / ${meta.provider}:${meta.model}` : (meta.language || 'AI Copilot');
+    head.append(el('span', provLabel));
+    const speakLabel = window.StockProofI18n ? window.StockProofI18n.t('chat_listen', 'Listen') : 'Listen';
+    const speakBtn = button(speakLabel, () => {
+      if (window.StockProofVoice) window.StockProofVoice.speak(content, meta.language || currentLangCode());
+    }, 'text-button');
+    head.append(speakBtn);
+    card.append(head);
+  }
+  card.append(el('div', content));
+  if (role === 'assistant' && Array.isArray(meta.citations) && meta.citations.length) {
+    const citeRow = el('div', undefined, 'chat-citations-row');
+    for (const cite of meta.citations.slice(0, 4)) {
+      citeRow.append(buildRagCitationCard(cite, { compact: true }));
+    }
+    card.append(citeRow);
+  }
+  if (role === 'assistant' && Array.isArray(meta.actions) && meta.actions.length) {
+    const actRow = el('div', undefined, 'chat-msg-actions');
+    for (const act of meta.actions) {
+      actRow.append(button(act.label, () => runGroundedChatAction(act), 'ai-query-chip'));
+    }
+    card.append(actRow);
+  }
+  feed.append(card);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function ensureChatWelcome() {
+  const feed = get('#chat-messages');
+  if (!feed || feed.childElementCount > 0) return;
+  const langInfo = window.StockProofI18n ? window.StockProofI18n.getLangInfo() : { code: 'en-IN', name: 'English (India)' };
+  appendChatMessage(
+    'assistant',
+    `Ready in ${langInfo.name}. Tap Mic to speak without typing, or tap any prompt chip above to fetch all stock balances, items needing review, saved cases, camera scans, and shop insurance cover checks.`,
+    { language: langInfo.code, native_name: langInfo.label, provider: 'StockProof', model: 'Voice-Copilot' }
+  );
+}
+
+function openAiChatDialog({ startMic = false, focusInput = true } = {}) {
+  const dlg = get('#ai-chat-dialog');
+  if (!dlg) return;
+  ensureChatWelcome();
+  if (typeof dlg.showModal === 'function') {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute('open', '');
+  }
+  if (startMic) {
+    const autoSpeak = get('#chat-auto-speak');
+    if (autoSpeak) autoSpeak.checked = true;
+    startVoiceChatCapture();
+  } else if (focusInput && window.innerWidth > 768) {
+    get('#chat-input')?.focus();
+  }
+}
+
+async function askAiCopilot(questionText, { fromVoice = false, forceOpen = true } = {}) {
+  const cleanQ = String(questionText || '').trim();
+  if (!cleanQ || chatBusy) return null;
+  if (forceOpen) openAiChatDialog({ startMic: false, focusInput: false });
+  chatBusy = true;
+  const sendBtn = get('#chat-send-btn');
+  if (sendBtn) sendBtn.disabled = true;
+  const statusPill = get('#chat-voice-status');
+  const lang = currentLangCode();
+  if (statusPill) {
+    statusPill.textContent = 'Fetching results...';
+    statusPill.className = 'pill provisional';
+  }
+  appendChatMessage('user', cleanQ);
+  try {
+    const res = await api('/api/llm/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question: cleanQ,
+        language: lang,
+        history: chatHistory.slice(-10),
+        allow_llm: Boolean(prefs.allowLlm),
+        report: state.report,
+        active_case_title: get('#case-title')?.value || get('#case-label')?.textContent || '',
+      }),
+    });
+    chatHistory.push({ role: 'user', content: cleanQ }, { role: 'assistant', content: res.reply });
+    while (chatHistory.length > 16) chatHistory.shift();
+    appendChatMessage('assistant', res.reply, res);
+    if (statusPill) {
+      statusPill.textContent = `Answered (${res.native_name || res.language})`;
+      statusPill.className = 'pill reconciled';
+    }
+    const shouldSpeak = fromVoice || Boolean(get('#chat-auto-speak')?.checked);
+    if (shouldSpeak && window.StockProofVoice) {
+      window.StockProofVoice.speak(res.reply, res.language || lang);
+    }
+    return res;
+  } catch (error) {
+    appendChatMessage('assistant', `Error: ${error.message}`, { language: lang });
+    if (statusPill) {
+      statusPill.textContent = 'Query failed';
+      statusPill.className = 'pill held';
+    }
+    opProgress.notify('AI query failed', error.message, 'error');
+    return null;
+  } finally {
+    chatBusy = false;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+function setMicButtonsListening(listening) {
+  for (const sel of ['#topbar-mic-btn', '#voice-bar-mic-btn', '#chat-mic-btn', '#rag-mic-btn']) {
+    const btn = get(sel);
+    if (btn) btn.classList.toggle('is-listening', Boolean(listening));
+  }
+  const statusPill = get('#chat-voice-status');
+  if (statusPill) {
+    if (listening) {
+      const msg = window.StockProofI18n ? window.StockProofI18n.t('chat_listening', 'Listening... speak now') : 'Listening... speak now';
+      statusPill.textContent = msg;
+      statusPill.className = 'pill held';
+    } else if (statusPill.textContent.includes('Listening') || statusPill.textContent.includes('...')) {
+      statusPill.textContent = 'Voice ready';
+      statusPill.className = 'pill';
+    }
+  }
+}
+
+function startVoiceChatCapture() {
+  if (!window.StockProofVoice) return;
+  const dlg = get('#ai-chat-dialog');
+  if (dlg && !dlg.open) openAiChatDialog({ startMic: false });
+  const autoSpeak = get('#chat-auto-speak');
+  if (autoSpeak) autoSpeak.checked = true;
+  const input = get('#chat-input');
+  window.StockProofVoice.startListening({
+    langCode: currentLangCode(),
+    onState: (listening) => setMicButtonsListening(listening),
+    onInterim: (interim) => {
+      if (input) input.value = interim;
+    },
+    onResult: (transcript) => {
+      if (input) input.value = '';
+      askAiCopilot(transcript, { fromVoice: true, forceOpen: true });
+    },
+    onError: (errMsg) => {
+      opProgress.notify('Voice input unavailable', errMsg, 'warn');
+      const statusPill = get('#chat-voice-status');
+      if (statusPill) {
+        statusPill.textContent = 'Tap a prompt chip or type';
+        statusPill.className = 'pill provisional';
+      }
+    },
+  });
+}
+
+if (window.StockProofI18n) {
+  for (const sel of document.querySelectorAll('.sp-lang-select')) {
+    window.StockProofI18n.populateSelect(sel);
+    sel.addEventListener('change', (event) => {
+      const chosen = window.StockProofI18n.setLanguage(event.target.value);
+      const info = window.StockProofI18n.getLangInfo(chosen);
+      opProgress.notify('Language updated', `${info.name} (${info.label}) active for UI, AI Chat, Mic and Speaker.`, 'info');
+    });
+  }
+  window.StockProofI18n.applyDomTranslations();
+  window.StockProofI18n.onChange(() => {
+    if (state.report && !state.dirty) renderReport();
+  });
+}
+
+if (window.StockProofVoice) {
+  window.StockProofVoice.onSpeakState((speaking) => {
+    for (const sel of ['#voice-bar-stop-btn', '#chat-stop-tts-btn']) {
+      const btn = get(sel);
+      if (btn) btn.hidden = !speaking;
+    }
+  });
+}
+
+get('#topbar-chat-btn')?.addEventListener('click', () => openAiChatDialog({ startMic: false }));
+get('#voice-bar-chat-btn')?.addEventListener('click', () => openAiChatDialog({ startMic: false }));
+get('#topbar-mic-btn')?.addEventListener('click', () => openAiChatDialog({ startMic: true }));
+get('#voice-bar-mic-btn')?.addEventListener('click', () => openAiChatDialog({ startMic: true }));
+get('#chat-mic-btn')?.addEventListener('click', startVoiceChatCapture);
+
+get('#voice-bar-speak-btn')?.addEventListener('click', async () => {
+  const reportHost = get('#ai-report-brief');
+  if (state.report && !state.dirty && reportHost) {
+    if (activeView !== 'all' && activeView !== 'claim') setActiveView('claim', { scroll: false });
+    await requestInlineAiBrief('explain_report', reportHost, { autoSpeak: true });
+    reportHost.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else {
+    const q = get('#chip-fetch-vault')?.textContent || 'Summarize all saved cases, scans, and shops';
+    await askAiCopilot(q, { fromVoice: true, forceOpen: true });
+  }
+});
+
+for (const sel of ['#voice-bar-stop-btn', '#chat-stop-tts-btn']) {
+  get(sel)?.addEventListener('click', () => {
+    if (window.StockProofVoice) window.StockProofVoice.stopSpeaking();
+  });
+}
+
+get('#ai-explain-report-btn')?.addEventListener('click', () => {
+  if (!state.report || state.dirty) return;
+  requestInlineAiBrief('explain_report', get('#ai-report-brief'), { autoSpeak: true });
+});
+
+get('#ai-summarize-scans-btn')?.addEventListener('click', () => {
+  requestInlineAiBrief('summarize_scans', get('#ai-scans-brief'), { autoSpeak: true });
+});
+
+for (const id of ['#chip-fetch-stock', '#chip-fetch-review', '#chip-fetch-vault', '#chip-fetch-cover', '#chip-fetch-history', '#chip-fetch-privacy']) {
+  get(id)?.addEventListener('click', (event) => {
+    const q = event.currentTarget.textContent.trim();
+    askAiCopilot(q, { fromVoice: false, forceOpen: true });
+  });
+}
+
+for (const chip of document.querySelectorAll('.chat-quick-chip')) {
+  chip.addEventListener('click', () => {
+    askAiCopilot(chip.textContent.trim(), { fromVoice: false, forceOpen: true });
+  });
+}
+
+get('#chat-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = get('#chat-input');
+  const q = (input?.value || '').trim();
+  if (!q) return;
+  if (input) input.value = '';
+  askAiCopilot(q, { fromVoice: false, forceOpen: false });
+});
+
+get('#chat-clear-btn')?.addEventListener('click', () => {
+  chatHistory.length = 0;
+  if (window.StockProofVoice) window.StockProofVoice.stopSpeaking();
+  const feed = get('#chat-messages');
+  if (feed) feed.replaceChildren();
+  ensureChatWelcome();
+});
+
+get('#ai-chat-dialog')?.addEventListener('close', () => {
+  if (window.StockProofVoice) window.StockProofVoice.stopListening();
+  setMicButtonsListening(false);
+});
+
+get('#refresh-scans-btn')?.addEventListener('click', () => refreshAiAndScans({ manual: true }));
+get('#probe-llm-btn')?.addEventListener('click', probeAiProviders);
+get('#scan-search')?.addEventListener('input', renderScanArchive);
+get('#case-title')?.addEventListener('input', updateSubbarMeta);
+
+get('#auto-save-scan')?.addEventListener('change', (event) => {
+  prefs.autoSaveScan = Boolean(event.target.checked);
+  savePrefs();
+  syncPrefsControls();
+});
+get('#opt-auto-save')?.addEventListener('change', (event) => {
+  prefs.autoSaveScan = Boolean(event.target.checked);
+  savePrefs();
+  syncPrefsControls();
+});
+get('#opt-allow-llm')?.addEventListener('change', (event) => {
+  prefs.allowLlm = Boolean(event.target.checked);
+  savePrefs();
+  syncPrefsControls();
+  renderAiStatus(llmRouterStatus);
+});
+get('#opt-auto-reconcile')?.addEventListener('change', (event) => {
+  prefs.autoReconcile = Boolean(event.target.checked);
+  savePrefs();
+  syncPrefsControls();
+});
+get('#opt-default-view')?.addEventListener('change', (event) => {
+  prefs.defaultView = event.target.value || 'all';
+  savePrefs();
+  syncPrefsControls();
+  setActiveView(prefs.defaultView, { scroll: false });
+});
+get('#opt-table-density')?.addEventListener('change', (event) => {
+  prefs.tableDensity = event.target.value === 'compact' ? 'compact' : 'comfortable';
+  savePrefs();
+  syncPrefsControls();
+});
+get('#opt-show-subbar')?.addEventListener('change', (event) => {
+  prefs.showSubbar = Boolean(event.target.checked);
+  savePrefs();
+  syncPrefsControls();
+});
+get('#opt-run-audit')?.addEventListener('click', runVaultAudit);
+get('#opt-probe-llm')?.addEventListener('click', probeAiProviders);
+get('#opt-open-chat')?.addEventListener('click', () => {
+  const optDlg = get('#options-dialog');
+  if (optDlg && optDlg.open) optDlg.close();
+  openAiChatDialog({ startMic: false });
+});
+
+/* --- Unified Invoice & Photo History Archive + Hybrid Multilingual RAG Explorer --- */
+
+let historyRefreshInFlight = null;
+let ragBusy = false;
+
+async function inspectHistoryItem(fileHash) {
+  if (state.busy || !fileHash) return;
+  const chatDlg = get('#ai-chat-dialog');
+  if (chatDlg && chatDlg.open) chatDlg.close();
+  try {
+    const { item } = await api(`/api/history/item/${fileHash}`);
+    if (!item) throw new Error('Historical record could not be loaded.');
+    if (item.content) {
+      const bytes = Uint8Array.from(atob(item.content), (ch) => ch.charCodeAt(0));
+      openedSource = {
+        name: item.file_name || `record-${fileHash.slice(0, 8)}`,
+        blob: new Blob([bytes], { type: item.media_type || 'application/octet-stream' }),
+      };
+    } else {
+      openedSource = null;
+    }
+    get('#source-title').textContent = item.is_photo ? 'Historical photo inspection' : 'Historical document inspection';
+    const refParts = [
+      item.file_name,
+      kinds[item.document_kind] || item.document_kind,
+      item.document_id ? `Doc ${item.document_id}` : '',
+      item.document_date || '',
+      formatByteSize(item.size_bytes),
+    ].filter(Boolean);
+    get('#source-reference').textContent = refParts.join(' / ');
+    const body = get('#source-dialog-body');
+    body.replaceChildren();
+
+    if (openedSource && item.is_photo) {
+      const wrap = el('div', undefined, 'source-preview-wrap');
+      const frame = el('div', undefined, 'source-preview-frame');
+      const img = el('img');
+      img.alt = `Historical photo ${item.file_name}`;
+      previewUrl = URL.createObjectURL(openedSource.blob);
+      img.src = previewUrl;
+      frame.append(img);
+      wrap.append(frame);
+      body.append(wrap);
+    }
+
+    const kv = el('dl', undefined, 'ai-kv');
+    const metaPairs = [
+      ['Supplier / Issuer', item.issuer || '-'],
+      ['Supplier GSTIN', item.issuer_gstin || '-'],
+      ['Document ID', item.document_id || '-'],
+      ['Document date', item.document_date || '-'],
+      ['Invoice total', item.invoice_total !== null && item.invoice_total !== undefined ? `INR ${item.invoice_total}` : '-'],
+      ['Vault origins', (item.origins || []).join(' ; ') || 'Local vault'],
+    ];
+    for (const [k, v] of metaPairs) {
+      const cell = el('div', undefined, 'ai-kv-item');
+      cell.append(el('dt', k), el('dd', String(v)));
+      kv.append(cell);
+    }
+    body.append(kv);
+
+    const items = Array.isArray(item.items) ? item.items : [];
+    if (items.length) {
+      body.append(el('p', `Indexed stock & invoice items (${items.length}):`, 'small'));
+      body.append(dataTable(
+        ['Line', 'Item / SKU', 'Qty', 'Unit', 'Pack factor', 'Rate (INR)', 'Source excerpt'],
+        items.map((it) => ({
+          cells: [
+            String(it.line || '-'),
+            it.sku ? `${it.item} (${it.sku})` : (it.item || '-'),
+            String(it.quantity || '-'),
+            it.unit || '-',
+            it.factor || '-',
+            it.unit_cost || '-',
+            it.excerpt || '-',
+          ],
+        })),
+        'Historical record items'
+      ));
+    }
+
+    if (item.ocr_text) {
+      const ocrDetails = el('details', undefined, 'source');
+      const sum = el('summary');
+      sum.append(el('strong', 'Extracted OCR text'), el('span', 'Searchable in Hybrid RAG'));
+      ocrDetails.append(sum, el('pre', item.ocr_text));
+      body.append(ocrDetails);
+    } else if (Array.isArray(item.excerpts) && item.excerpts.length) {
+      const excDetails = el('details', undefined, 'source');
+      const sum = el('summary');
+      sum.append(el('strong', `Evidence excerpts (${item.excerpts.length})`), el('span', 'Searchable in Hybrid RAG'));
+      excDetails.append(sum, el('pre', item.excerpts.join('\n')));
+      body.append(excDetails);
+    }
+
+    body.append(el('p', `SHA-256: ${item.file_hash} / Last seen ${item.last_seen_at || '-'}`, 'small'));
+    get('#source-download').hidden = !openedSource;
+    sourceDialog.showModal();
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not inspect history item', error.message, 'error');
+  }
+}
+
+async function stageHistoryItemIntoCase(fileHash) {
+  if (state.busy || !fileHash) return;
+  if (state.files.length >= 50) {
+    const msg = 'This case already has 50 files. Remove a file or start a blank case first.';
+    showNotice(msg, true);
+    opProgress.notify('Case file limit reached', msg, 'error');
+    return;
+  }
+  const stageKindMap = { opening: 'opening', invoice: 'invoice', sale: 'sale', return: 'return' };
+  busy(true);
+  try {
+    const { item } = await api(`/api/history/item/${fileHash}`);
+    if (!item || !item.content) throw new Error('Historical file binary is unavailable.');
+    if (item.document_kind === 'gstr2b') {
+      state.gstr2b = { name: item.file_name || 'gstr2b.csv', content: item.content };
+      renderGstr2bStatus();
+      changed(false);
+      if (activeView === 'history') setActiveView('claim', { scroll: false });
+      showNotice(`Attached historical GSTR-2B register "${item.file_name}" to the current case.`);
+      opProgress.notify('Attached GSTR-2B to case', `${item.file_name} attached from archive.`, 'ok');
+      busy(false);
+      return;
+    }
+    const kind = stageKindMap[item.document_kind] || 'invoice';
+    const detectedDate = item.document_date || '';
+    state.files.push({
+      id: ++sequence,
+      name: item.file_name || `history-${fileHash.slice(0, 8)}`,
+      kind,
+      content: item.content,
+      detectMethod: 'content',
+      detectDetail: `Restored from Invoice & Photo History (${(item.origins || [])[0] || 'Vault'})`,
+      detectedDate,
+    });
+    const startInput = get('#start');
+    const endInput = get('#end');
+    if (detectedDate) {
+      if (startInput && !startInput.value) startInput.value = detectedDate;
+      if (endInput && (!endInput.value || detectedDate > endInput.value)) endInput.value = detectedDate;
+      if (startInput && startInput.value && detectedDate < startInput.value) startInput.value = detectedDate;
+    }
+    changed(false);
+    renderFiles();
+    if (activeView === 'history') setActiveView('claim', { scroll: false });
+    showNotice(`Added historical ${item.is_photo ? 'photo' : 'document'} "${item.file_name}" to the current case.`);
+    opProgress.notify('Added from history', `${item.file_name} staged into Case documents.`, 'ok');
+  } catch (error) {
+    showNotice(error.message, true);
+    opProgress.notify('Could not add history item', error.message, 'error');
+    busy(false);
+    return;
+  }
+  busy(false);
+  if (prefs.autoReconcile && Boolean(get('#start')?.value) && Boolean(get('#end')?.value)) {
+    await run();
+  }
+}
+
+function buildRagCitationCard(cite, { compact = false } = {}) {
+  const card = el('article', undefined, 'rag-cite-card');
+  const top = el('div', undefined, 'rag-cite-top');
+  if (cite.is_photo && cite.blob_url) {
+    const thumb = el('img', undefined, 'rag-cite-thumb');
+    thumb.src = cite.blob_url;
+    thumb.loading = 'lazy';
+    thumb.alt = `Photo thumbnail for ${cite.file_name}`;
+    thumb.addEventListener('click', () => inspectHistoryItem(cite.file_hash));
+    top.append(thumb);
+  } else {
+    const ext = (cite.file_name || 'DOC').split('.').pop().slice(0, 4).toUpperCase();
+    top.append(el('div', ext || 'DOC', 'rag-cite-badge'));
+  }
+  const meta = el('div', undefined, 'rag-cite-meta');
+  const title = cite.document_id ? `${cite.document_id} (${cite.file_name})` : cite.file_name;
+  meta.append(el('strong', title || 'Archived document'));
+  const subBits = [
+    kinds[cite.document_kind] || cite.document_kind,
+    cite.is_photo ? 'Photo' : '',
+    cite.document_date || '',
+    cite.issuer || '',
+    cite.invoice_total !== null && cite.invoice_total !== undefined ? `INR ${cite.invoice_total}` : '',
+    typeof cite.score === 'number' ? `Match ${Math.round(cite.score * 100)}%` : '',
+  ].filter(Boolean);
+  meta.append(el('p', subBits.join(' / ')));
+  if (!compact && Array.isArray(cite.origins) && cite.origins.length) {
+    meta.append(el('p', cite.origins.join(' ; ')));
+  }
+  top.append(meta);
+  card.append(top);
+
+  if (!compact && Array.isArray(cite.snippets) && cite.snippets.length) {
+    card.append(el('div', cite.snippets[0].slice(0, 210), 'rag-cite-snip'));
+  }
+
+  const actions = el('div', undefined, 'source-actions');
+  const viewBtn = button(cite.is_photo ? 'View photo' : 'Inspect', () => inspectHistoryItem(cite.file_hash), 'secondary');
+  viewBtn.setAttribute('aria-label', `Inspect historical record ${cite.file_name}`);
+  const addBtn = button('Add to case', () => stageHistoryItemIntoCase(cite.file_hash), 'secondary');
+  addBtn.setAttribute('aria-label', `Add historical record ${cite.file_name} to case`);
+  actions.append(viewBtn, addBtn);
+  if (!compact && cite.blob_url) {
+    const dlLink = el('a', 'Download', 'text-button');
+    dlLink.href = `${cite.blob_url}?download=1`;
+    dlLink.setAttribute('download', cite.file_name || '');
+    actions.append(dlLink);
+  }
+  card.append(actions);
+  return card;
+}
+
+function renderHistoryArchive() {
+  const summary = historyArchiveCache.summary || {
+    total_documents: 0,
+    total_photos: 0,
+    total_invoices: 0,
+    total_items_indexed: 0,
+    total_rag_chunks: 0,
+    total_bytes: 0,
+  };
+  const records = Array.isArray(historyArchiveCache.records) ? historyArchiveCache.records : [];
+
+  const vendorSelect = get('#history-vendor-filter');
+  if (vendorSelect && vendorSelect.options.length <= 1) {
+    const vendors = [...new Set(records.map(r => r.issuer).filter(Boolean))].sort();
+    vendors.forEach(v => { const o = document.createElement('option'); o.value = v.toLowerCase(); o.textContent = v; vendorSelect.append(o); });
+  }
+
+  const setTxt = (sel, val) => {
+    const node = get(sel);
+    if (node) node.textContent = String(val);
+  };
+  setTxt('#history-archive-pill', `${summary.total_documents} archived ${summary.total_documents === 1 ? 'record' : 'records'}`);
+  setTxt('#hist-stat-docs', summary.total_documents);
+  setTxt('#hist-stat-photos', summary.total_photos);
+  setTxt('#hist-stat-invoices', summary.total_invoices);
+  setTxt('#hist-stat-items', summary.total_items_indexed);
+  setTxt('#hist-stat-chunks', summary.total_rag_chunks);
+  setTxt('#hist-stat-bytes', formatByteSize(summary.total_bytes));
+
+  // 1. Visual Photo Evidence Gallery
+  const gallery = get('#history-photo-gallery');
+  const photoRecords = records.filter((r) => r.is_photo);
+  setTxt('#history-photo-count', `${photoRecords.length} ${photoRecords.length === 1 ? 'photo' : 'photos'}`);
+  if (gallery) {
+    gallery.replaceChildren();
+    if (!photoRecords.length) {
+      gallery.append(el('p', 'No invoice or return photos archived yet. Scan an invoice or save a case with PNG/JPEG photos to view thumbnails here.', 'empty'));
+    } else {
+      for (const rec of photoRecords.slice(0, 36)) {
+        const pCard = el('article', undefined, 'photo-card');
+        const thumbWrap = el('div', undefined, 'photo-thumb-wrap');
+        const img = el('img');
+        img.src = rec.blob_url;
+        img.loading = 'lazy';
+        img.alt = `Archived photo ${rec.file_name}`;
+        thumbWrap.append(img);
+        thumbWrap.addEventListener('click', () => inspectHistoryItem(rec.file_hash));
+
+        const body = el('div', undefined, 'photo-card-body');
+        body.append(el('strong', rec.document_id ? `${rec.document_id} (${rec.file_name})` : rec.file_name));
+        const metaBits = [
+          kinds[rec.document_kind] || rec.document_kind,
+          rec.document_date || '',
+          rec.issuer || '',
+          rec.invoice_total !== null && rec.invoice_total !== undefined ? `INR ${rec.invoice_total}` : '',
+          `${rec.item_count || 0} item(s)`,
+        ].filter(Boolean);
+        body.append(el('p', metaBits.join(' / ')));
+
+        const actBar = el('div', undefined, 'photo-card-actions');
+        const vBtn = button('View photo', () => inspectHistoryItem(rec.file_hash), 'secondary');
+        vBtn.setAttribute('aria-label', `View photo ${rec.file_name}`);
+        const sBtn = button('Add to case', () => stageHistoryItemIntoCase(rec.file_hash), 'secondary');
+        sBtn.setAttribute('aria-label', `Add photo ${rec.file_name} to case`);
+        actBar.append(vBtn, sBtn);
+        pCard.append(thumbWrap, body, actBar);
+        gallery.append(pCard);
+      }
+    }
+  }
+
+  // 2. Complete Filterable Invoice & Document Timeline
+  const timelineHost = get('#history-timeline-list');
+  if (!timelineHost) return;
+  const q = (get('#history-filter-input')?.value || '').trim().toLowerCase();
+  const originFilter = (get('#history-origin-filter')?.value || '').trim().toLowerCase();
+  const kindFilter = (get('#history-kind-filter')?.value || '').trim().toLowerCase();
+  const photosOnly = Boolean(get('#history-photos-toggle')?.checked);
+  const dateFrom = get('#history-date-from')?.value || '';
+  const dateTo = get('#history-date-to')?.value || '';
+  const vendorFilter = (get('#history-vendor-filter')?.value || '').trim().toLowerCase();
+  const amountFilter = get('#history-amount-filter')?.value || '';
+
+  const filtered = records.filter((rec) => {
+    if (photosOnly && !rec.is_photo) return false;
+    if (kindFilter && String(rec.document_kind || '').toLowerCase() !== kindFilter) return false;
+    if (originFilter && !(rec.origin_types || []).includes(originFilter)) return false;
+    if (dateFrom && rec.document_date && rec.document_date < dateFrom) return false;
+    if (dateTo && rec.document_date && rec.document_date > dateTo) return false;
+    if (vendorFilter && (rec.issuer || '').toLowerCase() !== vendorFilter) return false;
+    if (amountFilter) {
+      const total = Number(rec.invoice_total) || 0;
+      if (amountFilter === '0-1000' && total >= 1000) return false;
+      if (amountFilter === '1000-5000' && (total < 1000 || total >= 5000)) return false;
+      if (amountFilter === '5000-25000' && (total < 5000 || total >= 25000)) return false;
+      if (amountFilter === '25000-100000' && (total < 25000 || total >= 100000)) return false;
+      if (amountFilter === '100000+' && total < 100000) return false;
+    }
+    if (q) {
+      const itemStr = (rec.items || []).map((it) => `${it.sku} ${it.item}`).join(' ');
+      const hay = `${rec.file_name} ${rec.document_id} ${rec.issuer} ${rec.issuer_gstin} ${rec.document_date} ${(rec.origins || []).join(' ')} ${itemStr}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  setTxt('#history-timeline-count', `${filtered.length} ${filtered.length === 1 ? 'record' : 'records'}`);
+  timelineHost.replaceChildren();
+  if (!filtered.length) {
+    timelineHost.append(el('p', records.length ? 'No historical documents match the active timeline filters.' : 'Save a case, upload shop ledger files, or scan an invoice photo to populate your history timeline.', 'empty'));
+    return;
+  }
+
+  const ul = el('ul', undefined, 'scan-list');
+  ul.setAttribute('aria-label', 'Historical invoices and photos');
+  for (const rec of filtered.slice(0, 60)) {
+    const li = el('li', undefined, 'scan-row');
+    const main = el('div', undefined, 'scan-row-main');
+    const titleRow = el('div', undefined, 'scan-row-title');
+    const label = rec.issuer ? `${rec.issuer} (${rec.file_name})` : rec.file_name;
+    titleRow.append(
+      el('strong', label),
+      el('span', kinds[rec.document_kind] || rec.document_kind || 'Doc', 'pill'),
+      el('span', rec.is_photo ? 'Photo' : (rec.file_name.split('.').pop() || 'File').toUpperCase(), `pill ${rec.is_photo ? 'reconciled' : ''}`)
+    );
+    const metaBits = [
+      rec.document_id ? `Doc ${rec.document_id}` : '',
+      rec.document_date ? `Date ${rec.document_date}` : '',
+      `${rec.item_count || 0} item(s)`,
+      rec.invoice_total !== null && rec.invoice_total !== undefined ? `INR ${rec.invoice_total}` : '',
+      formatByteSize(rec.size_bytes),
+      `SHA ${rec.file_hash.slice(0, 10)}`,
+      (rec.origins || []).join(' ; '),
+    ].filter(Boolean);
+    main.append(titleRow, el('p', metaBits.join(' | '), 'scan-row-meta'));
+
+    const controls = el('div', undefined, 'file-controls');
+    const inspBtn = button(rec.is_photo ? 'View photo' : 'Inspect', () => inspectHistoryItem(rec.file_hash), 'secondary');
+    inspBtn.setAttribute('aria-label', `Inspect history ${rec.file_name}`);
+    const stageBtn = button('Add to case', () => stageHistoryItemIntoCase(rec.file_hash), 'secondary');
+    stageBtn.setAttribute('aria-label', `Add history ${rec.file_name} to case`);
+    const dlLink = el('a', 'Download', 'text-button');
+    dlLink.href = `${rec.blob_url}?download=1`;
+    dlLink.setAttribute('download', rec.file_name || '');
+    controls.append(inspBtn, stageBtn, dlLink);
+    li.append(main, controls);
+    ul.append(li);
+  }
+  timelineHost.append(ul);
+}
+
+async function refreshHistoryArchive(options = {}) {
+  if (historyRefreshInFlight && !options.manual) {
+    return historyRefreshInFlight;
+  }
+  const runFetch = (async () => {
+    try {
+      const data = await api('/api/history');
+      historyArchiveCache = {
+        summary: data.summary || null,
+        records: Array.isArray(data.records) ? data.records : [],
+      };
+      renderHistoryArchive();
+      updateSubbarMeta();
+      if (options.manual) {
+        const tot = historyArchiveCache.summary?.total_documents ?? historyArchiveCache.records.length;
+        const ph = historyArchiveCache.summary?.total_photos ?? 0;
+        opProgress.notify('Archive refreshed', `${tot} historical document(s) (${ph} photo(s)) indexed for RAG.`, 'ok');
+      }
+    } catch (error) {
+      if (options.manual) {
+        opProgress.notify('Could not load history archive', error.message, 'error');
+      }
+    } finally {
+      if (historyRefreshInFlight === runFetch) historyRefreshInFlight = null;
+    }
+  })();
+  historyRefreshInFlight = runFetch;
+  return runFetch;
+}
+
+async function runHistoryRagQuery(questionText, { fromVoice = false } = {}) {
+  const cleanQ = String(questionText || '').trim();
+  if (!cleanQ || ragBusy) return null;
+  ragBusy = true;
+  const submitBtn = get('#rag-submit-btn');
+  if (submitBtn) submitBtn.disabled = true;
+  const box = get('#rag-answer-box');
+  const briefHost = get('#rag-answer-brief');
+  const citeGrid = get('#rag-citations-grid');
+  const citeHead = get('#rag-citations-heading');
+  if (box) box.hidden = false;
+  if (briefHost) {
+    briefHost.hidden = false;
+    briefHost.replaceChildren(el('p', 'Running Hybrid BM25 + semantic trigram RAG over historical invoices and photos...', 'small'));
+  }
+  if (citeGrid) citeGrid.replaceChildren();
+
+  const lang = currentLangCode();
+  const kind = get('#rag-kind-filter')?.value || '';
+  const photosOnly = Boolean(get('#rag-photos-only')?.checked);
+  try {
+    const res = await api('/api/rag/query', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question: cleanQ,
+        language: lang,
+        kind,
+        photos_only: photosOnly,
+        allow_llm: Boolean(prefs.allowLlm),
+        top_k: 8,
+      }),
+    });
+    renderInlineBriefBox(briefHost, res);
+    const cites = Array.isArray(res.citations) ? res.citations : [];
+    if (citeHead) {
+      citeHead.textContent = `Grounded invoice and photo citations (${cites.length} matched across ${res.stats?.total_chunks_indexed ?? 0} RAG chunks)`;
+    }
+    if (citeGrid) {
+      if (!cites.length) {
+        citeGrid.append(el('p', 'No matching historical documents or photos were cited for this query.', 'small'));
+      } else {
+        for (const cite of cites) {
+          citeGrid.append(buildRagCitationCard(cite));
+        }
+      }
+    }
+    if ((fromVoice || Boolean(get('#chat-auto-speak')?.checked)) && window.StockProofVoice) {
+      window.StockProofVoice.speak(res.reply, res.language || lang);
+    }
+    return res;
+  } catch (error) {
+    if (briefHost) {
+      briefHost.replaceChildren(el('p', `RAG search failed: ${error.message}`, 'small'));
+    }
+    opProgress.notify('RAG query failed', error.message, 'error');
+    return null;
+  } finally {
+    ragBusy = false;
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+get('#refresh-history-btn')?.addEventListener('click', () => refreshHistoryArchive({ manual: true }));
+get('#history-scan-btn')?.addEventListener('click', () => triggerCameraCapture('claim'));
+get('#history-filter-input')?.addEventListener('input', renderHistoryArchive);
+get('#history-origin-filter')?.addEventListener('change', renderHistoryArchive);
+get('#history-kind-filter')?.addEventListener('change', renderHistoryArchive);
+get('#history-photos-toggle')?.addEventListener('change', renderHistoryArchive);
+get('#history-date-from')?.addEventListener('change', renderHistoryArchive);
+get('#history-date-to')?.addEventListener('change', renderHistoryArchive);
+get('#history-vendor-filter')?.addEventListener('change', renderHistoryArchive);
+get('#history-amount-filter')?.addEventListener('change', renderHistoryArchive);
+get('#history-clear-filters')?.addEventListener('click', () => {
+  const ids = ['history-filter-input', 'history-origin-filter', 'history-kind-filter', 'history-date-from', 'history-date-to', 'history-vendor-filter', 'history-amount-filter'];
+  ids.forEach(id => { const el = get('#' + id); if (el) el.value = ''; });
+  const toggle = get('#history-photos-toggle');
+  if (toggle) toggle.checked = false;
+  renderHistoryArchive();
+});
+
+get('#rag-query-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const q = (get('#rag-query-input')?.value || '').trim();
+  if (!q) return;
+  runHistoryRagQuery(q, { fromVoice: false });
+});
+
+for (const chip of document.querySelectorAll('.rag-sample-chip')) {
+  chip.addEventListener('click', () => {
+    const q = chip.dataset.ragQ || chip.textContent.trim();
+    const input = get('#rag-query-input');
+    if (input) input.value = q;
+    runHistoryRagQuery(q, { fromVoice: false });
+  });
+}
+
+get('#rag-mic-btn')?.addEventListener('click', () => {
+  if (!window.StockProofVoice) return;
+  const input = get('#rag-query-input');
+  window.StockProofVoice.startListening({
+    langCode: currentLangCode(),
+    onState: (listening) => setMicButtonsListening(listening),
+    onInterim: (interim) => {
+      if (input) input.value = interim;
+    },
+    onResult: (transcript) => {
+      if (input) input.value = transcript;
+      runHistoryRagQuery(transcript, { fromVoice: true });
+    },
+    onError: (errMsg) => opProgress.notify('Voice RAG input unavailable', errMsg, 'warn'),
+  });
+});
+get('#opt-download-backup')?.addEventListener('click', () => {
+  const optDlg = get('#options-dialog');
+  if (optDlg && optDlg.open) optDlg.close();
+  get('#backup-vault')?.click();
+  opProgress.notify('Vault backup started', 'Downloading raw SQLite vault snapshot (.sqlite3).', 'info');
+});
+get('#opt-reset-prefs')?.addEventListener('click', () => {
+  prefs = { ...DEFAULT_PREFS };
+  savePrefs();
+  if (window.StockProofI18n) window.StockProofI18n.setLanguage('en-IN');
+  syncPrefsControls();
+  setActiveView('all', { scroll: false });
+  renderAiStatus(llmRouterStatus);
+  opProgress.notify('Preferences reset', 'Restored default workspace layout, language, scanning and AI settings.', 'ok');
+});
+
+window.StockProofApp = {
+  setView: (view) => setActiveView(view),
+  getView: () => activeView,
+  openOptions: openOptionsDialog,
+  openChat: (opts) => openAiChatDialog(opts || {}),
+  askAi: (q, opts) => askAiCopilot(q, opts || {}),
+  setLanguage: (code) => (window.StockProofI18n ? window.StockProofI18n.setLanguage(code) : 'en-IN'),
+  getLanguage: currentLangCode,
+  probeAi: probeAiProviders,
+  runAudit: runVaultAudit,
+  refreshScans: refreshAiAndScans,
+  refreshHistory: refreshHistoryArchive,
+  queryRag: (q, opts) => runHistoryRagQuery(q, opts || {}),
+  refreshPrivacy: refreshPrivacyCenter,
+  revokeAllShares: revokeAllSurveyorShares,
+  triggerScan: triggerCameraCapture,
+  getPrefs: () => ({ ...prefs }),
+};
+
+prefs = loadPrefs();
+syncPrefsControls();
+if (prefs.defaultView && prefs.defaultView !== 'all') {
+  setActiveView(prefs.defaultView, { scroll: false });
+} else {
+  setActiveView('all', { scroll: false });
+}
+
 refreshCases();
+refreshAiAndScans();
+refreshHistoryArchive();
+refreshPrivacyCenter();
 loadDemo();
 
 window.loadLedgerIntoWorkspace = async function loadLedgerIntoWorkspace(data) {
@@ -2063,6 +4098,9 @@ window.loadLedgerIntoWorkspace = async function loadLedgerIntoWorkspace(data) {
   if (data.files.length > 50) {
     showNotice('Claim pack supports up to 50 files at once. Select a narrower date range or remove extra entries.', true);
     return;
+  }
+  if (activeView !== 'all' && activeView !== 'claim') {
+    setActiveView('claim', { scroll: false });
   }
   resetReport();
   state.files = data.files.map((item) => ({ ...item, id: ++sequence }));
@@ -2077,3 +4115,32 @@ window.loadLedgerIntoWorkspace = async function loadLedgerIntoWorkspace(data) {
   get('#documents').scrollIntoView({ behavior: 'smooth', block: 'start' });
   await run();
 };
+
+// --- Demo orchestrator poller ---
+(function initDemoPoller() {
+  let lastSeq = 0;
+  setInterval(async () => {
+    try {
+      const res = await fetch('/api/demo-state');
+      if (!res.ok) return;
+      const st = await res.json();
+      if (st.seq <= lastSeq) return;
+      lastSeq = st.seq;
+      if (st.view && VALID_VIEWS.has(st.view)) setActiveView(st.view);
+      if (st.lang) {
+        const sel = get('#lang-select');
+        if (sel && sel.value !== st.lang) {
+          sel.value = st.lang;
+          sel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      if (st.action === 'load_sample') {
+        const btn = get('#cmd-sample-case');
+        if (btn) btn.click();
+      } else if (st.action === 'test_ai_models') {
+        const btn = get('#cmd-probe-ai');
+        if (btn) btn.click();
+      }
+    } catch (_) {}
+  }, 1000);
+})();

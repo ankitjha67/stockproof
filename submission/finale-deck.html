@@ -1,350 +1,1123 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en-IN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>StockProof - Finale Presentation</title>
-  <style>
-    @page { size: 16in 9in; margin: 0; }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #e0e6ed; background: #0A0E1A; }
-    .slide { width: 100vw; height: 100vh; padding: 48px 64px; display: flex; flex-direction: column; justify-content: center; page-break-after: always; position: relative; overflow: hidden; }
-    .slide::before { content: ''; position: absolute; top: 0; right: 0; width: 40%; height: 100%; background: radial-gradient(ellipse at top right, rgba(66,165,245,0.08) 0%, transparent 70%); pointer-events: none; }
-    .eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.12em; color: #42A5F5; text-transform: uppercase; margin-bottom: 12px; }
-    h1 { font-size: 56px; font-weight: 800; color: #fff; line-height: 1.1; letter-spacing: -0.03em; }
-    h2 { font-size: 40px; font-weight: 700; color: #fff; line-height: 1.15; margin-bottom: 24px; }
-    h3 { font-size: 22px; font-weight: 600; color: #42A5F5; margin-bottom: 8px; }
-    p, li { font-size: 20px; line-height: 1.5; color: #b0bec5; }
-    .subtitle { font-size: 24px; color: #90a4ae; margin-top: 16px; max-width: 700px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 24px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; margin-top: 24px; }
-    .card { background: rgba(22,27,46,0.9); border: 1px solid rgba(66,165,245,0.15); border-radius: 12px; padding: 24px; }
-    .card h3 { margin-bottom: 12px; }
-    .stat { font-size: 48px; font-weight: 800; color: #42A5F5; line-height: 1; }
-    .stat-label { font-size: 14px; color: #78909c; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.08em; }
-    .tag { display: inline-block; background: rgba(66,165,245,0.12); color: #42A5F5; border-radius: 6px; padding: 4px 12px; font-size: 13px; font-weight: 600; margin: 2px 4px 2px 0; }
-    .flow { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
-    .flow-arrow { color: #42A5F5; font-size: 24px; }
-    .flow-box { background: rgba(22,27,46,0.9); border: 1px solid rgba(66,165,245,0.2); border-radius: 8px; padding: 12px 20px; font-size: 16px; color: #e0e6ed; }
-    .footer { position: absolute; bottom: 24px; left: 64px; right: 64px; display: flex; justify-content: space-between; font-size: 13px; color: #546e7a; }
-    ul { list-style: none; padding: 0; }
-    ul li { padding: 6px 0; padding-left: 20px; position: relative; }
-    ul li::before { content: ''; position: absolute; left: 0; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: #42A5F5; }
-    .highlight { color: #42A5F5; font-weight: 700; }
-    .equation { font-family: 'Cascadia Code', 'Consolas', monospace; background: rgba(66,165,245,0.08); border-radius: 8px; padding: 16px 24px; font-size: 22px; color: #fff; margin: 16px 0; display: inline-block; }
-    @media print { .slide { break-after: page; } }
-    @media screen {
-      .slide { min-height: 100vh; height: auto; }
-      body { scroll-snap-type: y mandatory; }
-      .slide { scroll-snap-align: start; }
-    }
-  </style>
-</head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockProof - Finale Presentation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0A0E1A;
+            --surface: #161B2E;
+            --accent: #42A5F5;
+            --accent-glow: rgba(66,165,245,0.15);
+            --accent-dim: rgba(66,165,245,0.08);
+            --text: #e0e6ed;
+            --text-dim: #90a4ae;
+            --text-muted: #546e7a;
+            --border: rgba(66,165,245,0.12);
+            --green: #66BB6A;
+            --orange: #FFA726;
+            --red: #EF5350;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', system-ui, sans-serif;
+            overflow: hidden;
+        }
+        .slide-deck {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        @media (min-width: 769px) {
+            .slide-deck {
+                max-width: calc(100vh * 16 / 9);
+                max-height: calc(100vw * 9 / 16);
+                margin: auto;
+                position: absolute;
+                inset: 0;
+            }
+        }
+        .slide {
+            position: absolute;
+            width: 100%; height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 56px 72px;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.5s ease;
+            background: var(--bg);
+            overflow: hidden;
+        }
+        .slide.active { opacity: 1; visibility: visible; }
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: -20%; right: -10%;
+            width: 50%; height: 70%;
+            background: radial-gradient(ellipse, var(--accent-dim), transparent 70%);
+            pointer-events: none;
+        }
+        .slide-content {
+            width: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Typography */
+        h1, h2 { font-family: 'Space Grotesk', sans-serif; }
+        .slide-title {
+            font-size: clamp(36px, 5vw, 64px);
+            font-weight: 700;
+            background: linear-gradient(135deg, #42A5F5, #80D8FF);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            line-height: 1.1;
+            letter-spacing: -0.03em;
+        }
+        .eyebrow {
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            color: var(--accent);
+            text-transform: uppercase;
+        }
+        h2 {
+            font-size: clamp(28px, 3.5vw, 44px);
+            font-weight: 700;
+            color: #fff;
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+        }
+        h3 {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--accent);
+        }
+        p, li { font-size: 17px; line-height: 1.55; color: var(--text-dim); }
+        .subtitle { font-size: 22px; color: var(--text-dim); max-width: 640px; }
+
+        /* Layouts */
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: center; }
+
+        /* Cards */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 24px;
+            transition: transform 0.3s;
+        }
+        .card:hover { transform: translateY(-2px); }
+        .card h3 { margin-bottom: 10px; }
+        ul { list-style: none; }
+        ul li {
+            padding: 5px 0 5px 18px;
+            position: relative;
+            font-size: 15px;
+        }
+        ul li::before {
+            content: '';
+            position: absolute;
+            left: 0; top: 13px;
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: var(--accent);
+        }
+
+        /* Stats */
+        .stat { font-size: 52px; font-weight: 800; color: var(--accent); line-height: 1; font-family: 'Space Grotesk', sans-serif; }
+        .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.1em; }
+        .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; text-align: center; }
+
+        /* Tags */
+        .tag {
+            display: inline-block;
+            background: var(--accent-dim);
+            color: var(--accent);
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 12px;
+            font-weight: 600;
+            margin: 2px 3px 2px 0;
+        }
+        .tag-green { background: rgba(102,187,106,0.1); color: var(--green); }
+        .tag-orange { background: rgba(255,167,38,0.1); color: var(--orange); }
+
+        /* Flow diagram */
+        .flow-pipeline {
+            display: flex;
+            align-items: stretch;
+            gap: 0;
+            margin: 12px 0;
+        }
+        .flow-step {
+            flex: 1;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            padding: 14px 16px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .flow-step:first-child { border-radius: 10px 0 0 10px; }
+        .flow-step:last-child { border-radius: 0 10px 10px 0; }
+        .flow-step::after {
+            content: '';
+            position: absolute;
+            right: -8px; top: 50%;
+            transform: translateY(-50%);
+            width: 0; height: 0;
+            border-top: 10px solid transparent;
+            border-bottom: 10px solid transparent;
+            border-left: 8px solid var(--accent);
+            z-index: 2;
+        }
+        .flow-step:last-child::after { display: none; }
+        .flow-step .step-num { font-size: 11px; color: var(--accent); font-weight: 700; }
+        .flow-step .step-title { font-size: 14px; color: #fff; font-weight: 600; }
+        .flow-step .step-detail { font-size: 11px; color: var(--text-muted); }
+
+        /* App mockup */
+        .app-mockup {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+        }
+        .app-titlebar {
+            background: rgba(10,14,26,0.8);
+            padding: 10px 16px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+        }
+        .app-titlebar .logo { font-weight: 700; font-size: 15px; color: #fff; }
+        .app-titlebar .logo span { color: var(--accent); }
+        .app-btn { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 5px 12px; font-size: 11px; font-weight: 600; }
+        .app-body { padding: 16px; }
+        .app-tabs {
+            display: flex;
+            border-top: 1px solid var(--border);
+            background: rgba(10,14,26,0.6);
+        }
+        .app-tab {
+            flex: 1;
+            text-align: center;
+            padding: 10px 0;
+            font-size: 11px;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+        .app-tab.active { color: var(--accent); border-top: 2px solid var(--accent); }
+        .mock-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            font-size: 12px;
+        }
+        .mock-row .label { color: var(--text-dim); }
+        .mock-row .value { color: #fff; font-weight: 600; }
+        .mock-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .mock-badge.ok { background: rgba(102,187,106,0.15); color: var(--green); }
+        .mock-badge.warn { background: rgba(255,167,38,0.15); color: var(--orange); }
+        .mock-badge.prov { background: rgba(66,165,245,0.15); color: var(--accent); }
+
+        /* Equation */
+        .equation {
+            font-family: 'Space Grotesk', monospace;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px 24px;
+            font-size: 20px;
+            color: #fff;
+            display: inline-block;
+        }
+        .equation .hl { color: var(--accent); font-weight: 700; }
+
+        /* Footer */
+        .slide-footer {
+            position: absolute;
+            bottom: 20px;
+            left: 72px; right: 72px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--text-muted);
+            z-index: 1;
+        }
+
+        /* Navigation */
+        .progress-bar {
+            position: fixed;
+            top: 0; left: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent), #80D8FF);
+            transition: width 0.3s;
+            z-index: 1000;
+        }
+        .nav-controls {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            z-index: 1000;
+            background: rgba(22,27,46,0.9);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 6px 16px;
+            backdrop-filter: blur(12px);
+        }
+        .nav-btn {
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .nav-btn:hover { background: rgba(66,165,245,0.15); color: #fff; }
+        .slide-counter { color: var(--text-muted); font-size: 13px; font-weight: 500; min-width: 50px; text-align: center; }
+
+        /* Animations */
+        .animate-fade-up {
+            animation: fadeUp 0.6s ease-out forwards;
+            opacity: 0;
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-stagger > * {
+            opacity: 0;
+            animation: fadeUp 0.5s ease-out forwards;
+        }
+        .slide.active .animate-stagger > * { opacity: 0; animation: fadeUp 0.5s ease-out forwards; }
+        .slide.active .animate-stagger > *:nth-child(1) { animation-delay: 0.1s; }
+        .slide.active .animate-stagger > *:nth-child(2) { animation-delay: 0.2s; }
+        .slide.active .animate-stagger > *:nth-child(3) { animation-delay: 0.3s; }
+        .slide.active .animate-stagger > *:nth-child(4) { animation-delay: 0.4s; }
+        .slide.active .animate-stagger > *:nth-child(5) { animation-delay: 0.5s; }
+
+        @media (max-width: 768px) {
+            .slide { padding: 32px 24px; }
+            .grid-2, .grid-3, .split { grid-template-columns: 1fr; }
+            .grid-4 { grid-template-columns: repeat(2, 1fr); }
+            .flow-pipeline { flex-direction: column; gap: 8px; }
+            .flow-step { border-radius: 8px !important; }
+            .flow-step::after { display: none; }
+        }
+    </style>
+<style>
+    .slide { transition: opacity .42s ease, transform .42s ease; transform: translateX(18px); }
+    .slide.active { transform: translateX(0); }
+    .slide.active .slide-content > * { animation: stageIn .55s both; }
+    .slide.active .slide-content > :nth-child(2) { animation-delay: .07s; }
+    .slide.active .slide-content > :nth-child(3) { animation-delay: .14s; }
+    @keyframes stageIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
+    .deck-tool { background:#161b2e; color:#e0e6ed; border:1px solid #426580; border-radius:8px; padding:8px 12px; cursor:pointer; font:600 13px system-ui; }
+    .deck-tools { position:fixed; top:12px; right:14px; z-index:12; display:flex; gap:6px; }
+    #judgePanel { position:fixed; inset:0; z-index:20; background:#080d19f5; color:#e0e6ed; padding:5vh 5vw; overflow:auto; }
+    #judgePanel[hidden] { display:none; }
+    .judge-layout { display:grid; grid-template-columns:minmax(220px, .8fr) 1.4fr; gap:24px; margin-top:20px; }
+    #questionList { display:grid; gap:6px; max-height:65vh; overflow:auto; }
+    #questionList button { text-align:left; }
+    #answerBox { background:#161b2e; padding:24px; border-radius:14px; line-height:1.6; }
+    #answerBox p { margin:12px 0; }
+    .judge-selected { border-color:#80d8ff; color:#80d8ff; }
+    .presenter-note { position:fixed; bottom:65px; left:5%; right:5%; z-index:14; background:#161b2e; border:1px solid #426580; padding:14px; border-radius:10px; }
+    .presenter-note[hidden] { display:none; }
+    @media(max-width:700px) { .judge-layout { grid-template-columns:1fr; } .deck-tools { top:4px; } }
+    @media(prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+    @media print { .deck-tools,#judgePanel,.presenter-note,.nav-controls { display:none !important; } }
+    </style><style id="presentation-refresh">
+:root { --bg:#0b1424; --surface:#14243a; --accent:#58b8ff; --text:#f2f6fa; --text-dim:#a9bdcd; --green:#59d7b0; --orange:#f6bf65; }
+.slide { background: radial-gradient(ellipse at 95% 0%,#173552 0%,transparent 45%),var(--bg); transition:opacity .38s ease,transform .38s ease; transform:translateX(22px); }
+.slide.active { transform:translateX(0); }
+.card,.stat-card { border:1px solid #29445d; border-radius:14px; background:#14243a; }
+.slide.active .card,.slide.active .stat-card { animation:cardEnter .55s both; }
+.slide.active .card:nth-child(2),.slide.active .stat-card:nth-child(2) { animation-delay:.12s; }
+.slide.active .card:nth-child(3),.slide.active .stat-card:nth-child(3) { animation-delay:.24s; }
+@keyframes cardEnter { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+#slideIndex { position:fixed; inset:0; z-index:22; background:#0b1424fa; padding:5vh 5vw; overflow:auto; }
+#slideIndex[hidden] { display:none; }
+#indexLinks { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; margin-top:18px; }
+#indexLinks button { text-align:left; }
+a { color:var(--accent); }
+</style></head>
 <body>
+    <div class="progress-bar" id="progressBar"></div>
+    <div class="slide-deck">
 
-<!-- Slide 1: Title -->
-<div class="slide">
-  <div class="eyebrow">Paytm Build for India AI Hackathon - Gurugram Finale</div>
-  <h1>StockProof</h1>
-  <p class="subtitle">Claim-ready stock evidence for small insured shops. Scan from your phone, reconcile locally, share with your surveyor.</p>
-  <div style="margin-top: 32px;">
-    <span class="tag">Insurance theme</span>
-    <span class="tag">On-device AI</span>
-    <span class="tag">174 tests passing</span>
-    <span class="tag">Native Android scanner</span>
-  </div>
-  <div class="footer">
-    <span>Ankit Kumar (Jensen Huang)</span>
-    <span>github.com/ankitjha67/stockproof</span>
-  </div>
-</div>
+    <!-- SLIDE 1: Title -->
+    <div class="slide active">
+        <div class="slide-content" style="align-items: center; text-align: center; justify-content: center;">
+            <div class="eyebrow">Paytm Build for India AI Hackathon - Gurugram Finale</div>
+            <h1 class="slide-title" style="font-size: clamp(48px, 7vw, 88px);">StockProof</h1>
+            <p class="subtitle" style="text-align: center;">Claim-ready stock evidence for small insured shops.<br>Scan from your phone, reconcile locally, share with your surveyor.</p>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px;">
+                <span class="tag">Insurance</span>
+                <span class="tag">On-device AI</span>
+                <span class="tag">174 tests</span>
+                <span class="tag">Camera2 scanner</span>
+                <span class="tag">16 LLM providers</span>
+            </div>
+            <div style="margin-top: 32px;">
+                <div class="app-mockup" style="width: 320px; margin: 0 auto;">
+                    <div class="app-titlebar">
+                        <div class="logo">Stock<span>Proof</span></div>
+                        <button class="app-btn">Quick scan</button>
+                    </div>
+                    <div class="app-body" style="padding: 12px 16px;">
+                        <div style="font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.1em;">Stock reconciliation</div>
+                        <div style="font-size: 14px; color: #fff; font-weight: 600; margin: 4px 0 8px;">Synthetic shop flood example</div>
+                        <div style="display: flex; gap: 12px;">
+                            <div><span style="font-size: 20px; font-weight: 800; color: var(--accent);">3</span><div style="font-size: 9px; color: var(--text-muted);">PRODUCTS</div></div>
+                            <div><span style="font-size: 20px; font-weight: 800; color: var(--accent);">9</span><div style="font-size: 9px; color: var(--text-muted);">ROWS</div></div>
+                            <div><span class="mock-badge prov">PROVISIONAL</span></div>
+                        </div>
+                    </div>
+                    <div class="app-tabs">
+                        <div class="app-tab active">Overview</div>
+                        <div class="app-tab">Claim</div>
+                        <div class="app-tab">Vault</div>
+                        <div class="app-tab">Ledger</div>
+                        <div class="app-tab">Scans</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Ankit Kumar (Jensen Huang)</span>
+            <span>github.com/ankitjha67/stockproof</span>
+        </div>
+    </div>
 
-<!-- Slide 2: The Problem -->
-<div class="slide">
-  <div class="eyebrow">The problem</div>
-  <h2>After a flood, the surveyor asks:<br>"What stock was here?"</h2>
-  <div class="grid-2">
-    <div class="card">
-      <h3>Today's pain</h3>
-      <ul>
-        <li>Invoices list cartons, POS lists packs, return slips use local shorthand</li>
-        <li>Rebuilding stock from paper takes days or weeks</li>
-        <li>Result is an untraceable spreadsheet total</li>
-        <li>Surveyor cannot verify, rounds of queries follow</li>
-      </ul>
+    <!-- SLIDE 2: Problem -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">The problem</div>
+            <h2>After a flood, the surveyor asks:<br><span style="color: var(--accent);">"What stock was here?"</span></h2>
+            <div class="grid-2 animate-stagger">
+                <div class="card">
+                    <h3>Today's pain</h3>
+                    <ul>
+                        <li>Invoices list cartons, POS lists packs, return slips use local shorthand</li>
+                        <li>Rebuilding stock from paper takes days or weeks</li>
+                        <li>Result is an untraceable spreadsheet total</li>
+                        <li>Surveyor cannot verify, rounds of queries follow</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>Who suffers</h3>
+                    <ul>
+                        <li>Insured kirana and small packaged-goods shops</li>
+                        <li>No stock records kept routinely before the incident</li>
+                        <li>Paper records often damaged in the incident itself</li>
+                        <li>Claim settlement delayed by months</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>SBI General lists stock records among commercial claim documents</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>Who suffers</h3>
-      <ul>
-        <li>Insured kirana and small packaged-goods shops</li>
-        <li>No stock records kept routinely before the incident</li>
-        <li>Paper records often damaged in the incident itself</li>
-        <li>Claim settlement delayed by months</li>
-      </ul>
-    </div>
-  </div>
-  <div class="footer">
-    <span>SBI General lists stock records among commercial claim documents</span>
-    <span>2 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 3: Three Stages -->
-<div class="slide">
-  <div class="eyebrow">The solution</div>
-  <h2>Three stages, one local evidence engine</h2>
-  <div class="grid-3">
-    <div class="card">
-      <h3>1. Stock Ledger (weekly)</h3>
-      <p>Multi-file auto-dated batch uploads, remembered shorthand aliases, per-SKU position drill-down, broker readiness overview with CSV export</p>
+    <!-- SLIDE 3: Three Stages -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">The solution</div>
+            <h2>Three stages, one local evidence engine</h2>
+            <div class="grid-3 animate-stagger">
+                <div class="card" style="border-top: 3px solid var(--green);">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <div style="width: 32px; height: 32px; background: rgba(102,187,106,0.15); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;">&#128203;</div>
+                        <h3 style="color: var(--green);">Stock Ledger</h3>
+                    </div>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">WEEKLY</p>
+                    <ul>
+                        <li>Multi-file auto-dated batch uploads</li>
+                        <li>Remembered shorthand aliases</li>
+                        <li>Per-SKU position drill-down</li>
+                        <li>Broker readiness overview</li>
+                    </ul>
+                </div>
+                <div class="card" style="border-top: 3px solid var(--accent);">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <div style="width: 32px; height: 32px; background: var(--accent-dim); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;">&#128737;</div>
+                        <h3>Cover Check</h3>
+                    </div>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">AT RENEWAL</p>
+                    <ul>
+                        <li>Value stock at documented cost</li>
+                        <li>Compare against sum insured</li>
+                        <li>GSTR-2B purchase cross-check</li>
+                        <li>Printable broker-review report</li>
+                    </ul>
+                </div>
+                <div class="card" style="border-top: 3px solid var(--orange);">
+                    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                        <div style="width: 32px; height: 32px; background: rgba(255,167,38,0.15); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px;">&#128230;</div>
+                        <h3 style="color: var(--orange);">Claim Pack</h3>
+                    </div>
+                    <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 8px;">POST-INCIDENT</p>
+                    <ul>
+                        <li>Sealed vault with hash-chained audit</li>
+                        <li>Version diff and verifiable ZIP</li>
+                        <li>Expiring surveyor review links</li>
+                        <li>DPDP consent and revocation</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Evidence from day one, not scrambled after the fire</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>2. Cover Check (renewal)</h3>
-      <p>Value supported stock at documented invoice cost, compare against sum insured, GSTR-2B purchase coverage cross-check, printable report</p>
-    </div>
-    <div class="card">
-      <h3>3. Claim Pack (post-incident)</h3>
-      <p>Sealed vault with hash-chained audit trail, version diff, verifiable ZIP bundles, expiring surveyor review links with DPDP consent</p>
-    </div>
-  </div>
-  <div class="footer">
-    <span>Evidence from day one, not scrambled after the fire</span>
-    <span>3 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 4: AI Pipeline -->
-<div class="slide">
-  <div class="eyebrow">AI architecture</div>
-  <h2>Phone scanner to verified evidence</h2>
-  <div class="flow">
-    <div class="flow-box">Camera2 scan<br><small>OIS/EIS, AF-lock</small></div>
-    <div class="flow-arrow">&#8594;</div>
-    <div class="flow-box">16-provider LLM cascade<br><small>NVIDIA NIM first</small></div>
-    <div class="flow-arrow">&#8594;</div>
-    <div class="flow-box">Offline RapidOCR fallback<br><small>Works without Wi-Fi</small></div>
-    <div class="flow-arrow">&#8594;</div>
-    <div class="flow-box">Content detection<br><small>Kind, date, SKU match</small></div>
-    <div class="flow-arrow">&#8594;</div>
-    <div class="flow-box">Deterministic arithmetic<br><small>Fixed rules, no AI</small></div>
-  </div>
-  <div class="grid-2" style="margin-top: 32px;">
-    <div class="card">
-      <h3>AI reads, rules count</h3>
-      <ul>
-        <li>AI reads photos, scanned PDFs, CSVs with OCR bounding-box highlights</li>
-        <li>Content-based document type and date detection</li>
-        <li>Size-guarded shorthand matching (250g vs 500g)</li>
-        <li>Low-confidence lines abstain for human review</li>
-      </ul>
+    <!-- SLIDE 4: AI Pipeline + App Screenshot -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">AI architecture</div>
+            <h2>Phone scanner to verified evidence</h2>
+            <div class="flow-pipeline">
+                <div class="flow-step">
+                    <span class="step-num">01</span>
+                    <span class="step-title">Camera2 Scan</span>
+                    <span class="step-detail">OIS/EIS, AF-lock, sharpness check</span>
+                </div>
+                <div class="flow-step">
+                    <span class="step-num">02</span>
+                    <span class="step-title">16 LLM Cascade</span>
+                    <span class="step-detail">NVIDIA NIM first, mutual fallback</span>
+                </div>
+                <div class="flow-step">
+                    <span class="step-num">03</span>
+                    <span class="step-title">Offline OCR</span>
+                    <span class="step-detail">RapidOCR + ZBar QR fallback</span>
+                </div>
+                <div class="flow-step">
+                    <span class="step-num">04</span>
+                    <span class="step-title">Content Detect</span>
+                    <span class="step-detail">Type, date, SKU matching</span>
+                </div>
+                <div class="flow-step">
+                    <span class="step-num">05</span>
+                    <span class="step-title">Rules Engine</span>
+                    <span class="step-detail">Deterministic arithmetic</span>
+                </div>
+            </div>
+            <div class="split" style="margin-top: 12px;">
+                <div class="card">
+                    <h3>AI reads, rules count</h3>
+                    <ul>
+                        <li>Vision AI reads photos, scanned PDFs with OCR bounding-box highlights</li>
+                        <li>Content-based document type and date detection</li>
+                        <li>Size-guarded shorthand matching (250g vs 500g)</li>
+                        <li>Low-confidence lines abstain for human review</li>
+                    </ul>
+                </div>
+                <div>
+                    <div class="app-mockup">
+                        <div class="app-titlebar">
+                            <div class="logo">Stock<span>Proof</span></div>
+                            <button class="app-btn">Quick scan</button>
+                        </div>
+                        <div class="app-body" style="padding: 12px;">
+                            <div style="font-size: 10px; color: var(--accent); font-weight: 600; letter-spacing: 0.1em;">CASE DOCUMENTS</div>
+                            <div class="mock-row"><span class="label">opening-count.csv</span><span class="mock-badge ok">OK</span></div>
+                            <div class="mock-row"><span class="label">supplier-invoice.pdf</span><span class="mock-badge ok">OK</span></div>
+                            <div class="mock-row"><span class="label">sales-register.csv</span><span class="mock-badge ok">OK</span></div>
+                            <div class="mock-row"><span class="label">return-slip.png</span><span class="mock-badge warn">REVIEW</span></div>
+                            <div style="margin-top: 10px; display: flex; gap: 8px;">
+                                <span class="tag-green tag">4 processed</span>
+                                <span class="tag-orange tag">1 needs review</span>
+                            </div>
+                        </div>
+                        <div class="app-tabs">
+                            <div class="app-tab active">Overview</div>
+                            <div class="app-tab">Claim</div>
+                            <div class="app-tab">Vault</div>
+                            <div class="app-tab">Ledger</div>
+                            <div class="app-tab">Scans</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Deterministic: AI reads lines, fixed rules validate and calculate</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>16 providers, zero downtime</h3>
-      <p style="font-size: 14px; line-height: 1.6;">
-        <span class="tag">NVIDIA NIM</span><span class="tag">Groq</span><span class="tag">Gemini</span><span class="tag">OpenRouter</span><span class="tag">Together</span><span class="tag">Fireworks</span><span class="tag">Mistral</span><span class="tag">OpenAI</span><span class="tag">HuggingFace</span><span class="tag">Anthropic</span><span class="tag">xAI</span><span class="tag">SambaNova</span><span class="tag">Cerebras</span><span class="tag">DeepSeek</span><span class="tag">GitHub Models</span><span class="tag">Local server</span>
-      </p>
-      <p style="margin-top: 8px;">Round-robin mutual fallback ring with fatal-auth fast-failover, API-key scrubbing, GSTIN camera-moire normalization, and hot-reload .env config</p>
-    </div>
-  </div>
-  <div class="footer">
-    <span>Deterministic: AI reads lines, fixed rules validate and calculate</span>
-    <span>4 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 5: The Math -->
-<div class="slide">
-  <div class="eyebrow">Live demo preview</div>
-  <h2>Every quantity traced to its source</h2>
-  <div class="equation">Opening 0 + Invoice 120 - Sale 36 - Return 24 = <span class="highlight">60 supported packs</span></div>
-  <div class="grid-2" style="margin-top: 24px;">
-    <div class="card">
-      <h3>Cardamom Tea 250g example</h3>
-      <ul>
-        <li>Invoice PDF: "Cardamom Tee 250g" - AI maps misspelled shorthand, 10 cartons x 12 = +120</li>
-        <li>POS CSV: 36 packs sold in period</li>
-        <li>Return slip PNG: OCR reads RET-982, 2 cartons x 12 = -24</li>
-        <li>Show your work: formula disclosure expands for every SKU</li>
-      </ul>
+    <!-- SLIDE 5: The Evidence Equation + App -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">Live demo preview</div>
+            <h2>Every quantity traced to its source</h2>
+            <div class="equation">
+                Opening <span class="hl">0</span> + Invoice <span class="hl">120</span> - Sale <span class="hl">36</span> - Return <span class="hl">24</span> = <span class="hl">60 supported packs</span>
+            </div>
+            <div class="split">
+                <div>
+                    <div class="app-mockup">
+                        <div class="app-titlebar">
+                            <div class="logo">Stock<span>Proof</span></div>
+                            <span style="font-size: 10px; color: var(--text-muted);">Reconciliation</span>
+                        </div>
+                        <div class="app-body" style="padding: 12px;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+                                <div><span style="font-size: 20px; font-weight: 800; color: var(--accent);">3</span><span style="font-size: 10px; color: var(--text-muted); margin-left: 4px;">PRODUCTS</span></div>
+                                <div><span style="font-size: 20px; font-weight: 800; color: var(--accent);">9</span><span style="font-size: 10px; color: var(--text-muted); margin-left: 4px;">ROWS</span></div>
+                                <div><span class="mock-badge prov">PROVISIONAL</span></div>
+                            </div>
+                            <div style="font-size: 10px; color: var(--accent); font-weight: 600; margin: 8px 0 4px;">STOCK BALANCES</div>
+                            <table style="width: 100%; font-size: 11px; border-collapse: collapse;">
+                                <tr style="color: var(--text-muted); border-bottom: 1px solid rgba(255,255,255,0.06);">
+                                    <td style="padding: 4px 0;">PRODUCT</td><td>OPEN</td><td>PURCH</td><td>SOLD</td><td>RET</td><td style="text-align: right;">BAL</td>
+                                </tr>
+                                <tr style="color: var(--text); border-bottom: 1px solid rgba(255,255,255,0.04);">
+                                    <td style="padding: 4px 0;">Cardamom Tea 250g</td><td>0</td><td>120</td><td>36</td><td>24</td><td style="text-align: right; color: var(--accent); font-weight: 700;">60</td>
+                                </tr>
+                                <tr style="color: var(--text); border-bottom: 1px solid rgba(255,255,255,0.04);">
+                                    <td style="padding: 4px 0;">Masala Chai 500g</td><td>0</td><td>60</td><td>18</td><td>0</td><td style="text-align: right; color: var(--accent); font-weight: 700;">42</td>
+                                </tr>
+                                <tr style="color: var(--text);">
+                                    <td style="padding: 4px 0;">Green Tea 100g</td><td>0</td><td>48</td><td>12</td><td>6</td><td style="text-align: right; color: var(--accent); font-weight: 700;">30</td>
+                                </tr>
+                            </table>
+                        </div>
+                        <div class="app-tabs">
+                            <div class="app-tab active">Overview</div>
+                            <div class="app-tab">Claim</div>
+                            <div class="app-tab">Vault</div>
+                            <div class="app-tab">Ledger</div>
+                            <div class="app-tab">Scans</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <h3>What the surveyor sees</h3>
+                    <ul>
+                        <li>Expiring read-only review link</li>
+                        <li>Seal verified against vault registry</li>
+                        <li>Source inspection with OCR highlights on originals</li>
+                        <li>Per-line accept/query controls</li>
+                        <li>Printable evidence packet and verifiable ZIP bundle</li>
+                    </ul>
+                    <div style="margin-top: 12px;">
+                        <div class="app-mockup" style="padding: 10px;">
+                            <div style="font-size: 10px; color: var(--green); font-weight: 600;">VAULT STATUS</div>
+                            <div class="mock-row"><span class="label">Sealed versions</span><span class="value">12</span></div>
+                            <div class="mock-row"><span class="label">Audit entries</span><span class="value">35</span></div>
+                            <div class="mock-row"><span class="label">Integrity</span><span class="mock-badge ok">SHA-256 VERIFIED</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>No black-box totals - the surveyor can inspect every step</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>What the surveyor sees</h3>
-      <ul>
-        <li>Expiring read-only review link</li>
-        <li>Seal verified against vault registry</li>
-        <li>Source inspection with OCR highlights on originals</li>
-        <li>Per-line accept/query controls with feedback to merchant</li>
-        <li>Printable evidence packet and verifiable ZIP bundle</li>
-      </ul>
-    </div>
-  </div>
-  <div class="footer">
-    <span>No black-box totals - the surveyor can inspect every step</span>
-    <span>5 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 6: Test Results -->
-<div class="slide">
-  <div class="eyebrow">Verification</div>
-  <h2>Built to be trusted</h2>
-  <div class="grid-3">
-    <div class="card" style="text-align: center;">
-      <div class="stat">174</div>
-      <div class="stat-label">Automated tests passing</div>
-      <p style="margin-top: 8px; font-size: 14px;">163 StockProof + 11 Countercheck<br>Unit, integration, security, stress, browser</p>
+    <!-- SLIDE 6: LLM Providers -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">Resilience</div>
+            <h2>Provider fallback with a local path</h2>
+            <p style="margin-bottom: 8px;">Round-robin mutual fallback ring with fatal-auth fast-failover</p>
+            <div class="grid-4 animate-stagger" style="margin-top: 8px;">
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #76B900;">NVIDIA NIM</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #F55036;">Groq</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #4285F4;">Gemini</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #9B59B6;">OpenRouter</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #3498DB;">Together</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #E67E22;">Fireworks</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #FF7000;">Mistral</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #10A37F;">OpenAI</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #FFD21E;">HuggingFace</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #D97706;">Anthropic</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #fff;">xAI</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #2ECC71;">SambaNova</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #E74C3C;">Cerebras</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #1ABC9C;">DeepSeek</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: #6e5494;">GitHub Models</span></div>
+                <div class="card" style="padding: 14px; text-align: center;"><span style="font-size: 13px; font-weight: 600; color: var(--text-muted);">Local server</span></div>
+            </div>
+            <div class="grid-3" style="margin-top: 16px;">
+                <div class="card" style="padding: 16px;">
+                    <h3>Vision + Text</h3>
+                    <p style="font-size: 13px;">Mutual fallback ring: Vision providers try first, Text providers fall back for CSV/structured data</p>
+                </div>
+                <div class="card" style="padding: 16px;">
+                    <h3>Offline safety net</h3>
+                    <p style="font-size: 13px;">Two-pass RapidOCR on ONNX Runtime + ZBar QR decode when all APIs are unreachable</p>
+                </div>
+                <div class="card" style="padding: 16px;">
+                    <h3>API-key scrubbing</h3>
+                    <p style="font-size: 13px;">GSTIN camera-moire normalization, hot-reload .env config, fatal-auth fast-failover</p>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>If one provider is down, the next one picks up in milliseconds</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card" style="text-align: center;">
-      <div class="stat">100%</div>
-      <div class="stat-label">Precision and recall</div>
-      <p style="margin-top: 8px; font-size: 14px;">25 synthetic cases + 7 phone scans<br>0 adverse false counts</p>
-    </div>
-    <div class="card" style="text-align: center;">
-      <div class="stat">16</div>
-      <div class="stat-label">On-device Android suites</div>
-      <p style="margin-top: 8px; font-size: 14px;">OnePlus 9 (LE2111, API 34)<br>5 live worst-case scenarios</p>
-    </div>
-  </div>
-  <div class="card" style="margin-top: 24px;">
-    <h3>What the tests cover</h3>
-    <div style="display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px;">
-      <span class="tag">CSV / billing / POS / Tally</span>
-      <span class="tag">Hindi / Devanagari numerals</span>
-      <span class="tag">GST HSN/SAC / e-invoice QR</span>
-      <span class="tag">Multi-page mixed PDF</span>
-      <span class="tag">PNG / JPEG phone scans</span>
-      <span class="tag">Empty / corrupt scan recovery</span>
-      <span class="tag">SQLite outage retry</span>
-      <span class="tag">Path traversal guards</span>
-      <span class="tag">50-file / 80 MB scale</span>
-      <span class="tag">DPDP consent and redaction</span>
-    </div>
-  </div>
-  <div class="footer">
-    <span>Kill criterion: any unsupported quantity shown as established stock</span>
-    <span>6 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 7: Why Paytm -->
-<div class="slide">
-  <div class="eyebrow">Strategic fit</div>
-  <h2>Why Paytm</h2>
-  <div class="grid-3">
-    <div class="card">
-      <h3>Distribution</h3>
-      <p>1.64 crore merchant subscriptions through QR and Soundbox. StockProof reaches shops already on the Paytm network.</p>
+    <!-- SLIDE 7: Test Results -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">Verification</div>
+            <h2>Built to be trusted</h2>
+            <div class="grid-4 animate-stagger">
+                <div class="stat-card">
+                    <div class="stat">174</div>
+                    <div class="stat-label">Automated tests</div>
+                    <p style="margin-top: 6px; font-size: 12px;">163 StockProof + 11 Countercheck</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat" style="color: var(--green);">100%</div>
+                    <div class="stat-label">Precision and recall</div>
+                    <p style="margin-top: 6px; font-size: 12px;">25 synthetic + 7 phone scans</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat">16</div>
+                    <div class="stat-label">Android suites</div>
+                    <p style="margin-top: 6px; font-size: 12px;">OnePlus 9, API 34</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat" style="color: var(--green);">0</div>
+                    <div class="stat-label">Adverse errors</div>
+                    <p style="margin-top: 6px; font-size: 12px;">No false stock counts</p>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 16px;">
+                <h3>Test coverage</h3>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px;">
+                    <span class="tag">CSV / billing / POS / Tally</span>
+                    <span class="tag">Hindi / Devanagari numerals</span>
+                    <span class="tag">GST HSN/SAC / e-invoice QR</span>
+                    <span class="tag">Multi-page mixed PDF</span>
+                    <span class="tag">PNG / JPEG phone scans</span>
+                    <span class="tag">Empty / corrupt recovery</span>
+                    <span class="tag">SQLite outage retry</span>
+                    <span class="tag">Path traversal guards</span>
+                    <span class="tag">50-file / 80 MB scale</span>
+                    <span class="tag">DPDP consent and redaction</span>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Kill criterion: any unsupported quantity shown as established stock</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>Licence</h3>
-      <p>Paytm Insurance Broking (IRDAI broking licence) can sell shop cover and support claims. StockProof prepares evidence only.</p>
-    </div>
-    <div class="card">
-      <h3>Data</h3>
-      <p>With merchant consent, Paytm sales records can fill gaps in a shop's own registers. A standalone startup has none of the three.</p>
-    </div>
-  </div>
-  <div class="card" style="margin-top: 24px;">
-    <h3>Market sizing</h3>
-    <p>If 5% of Paytm merchants are packaged-goods shops and 10% of those are insured with usable records, the first addressable cohort is about 82,000 subscriptions. Capturing 2-5% means 1,640 to 4,100 shops in 12-24 months. These are planning assumptions to validate with partner data.</p>
-  </div>
-  <div class="footer">
-    <span>A standalone startup has none of the three</span>
-    <span>7 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 8: Regulatory -->
-<div class="slide">
-  <div class="eyebrow">Compliance</div>
-  <h2>Regulatory and privacy</h2>
-  <div class="grid-2">
-    <div class="card">
-      <h3>IRDAI compliance</h3>
-      <ul>
-        <li>Run through Paytm Insurance Broking under its IRDAI broking licence</li>
-        <li>StockProof prepares evidence only - insurer and surveyor own loss assessment</li>
-        <li>Cover checks carry a non-advice broker-review notice</li>
-        <li>Open: whether merchant-facing cover-check wording needs broker-only gating</li>
-      </ul>
+    <!-- SLIDE 8: Why Paytm -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">Strategic fit</div>
+            <h2>Why Paytm</h2>
+            <div class="grid-3 animate-stagger">
+                <div class="card" style="border-top: 3px solid var(--accent);">
+                    <div style="font-size: 36px; margin-bottom: 8px;">&#127979;</div>
+                    <h3>Distribution</h3>
+                    <p>Paytm merchant distribution offers a potential acquisition channel. StockProof reaches shops already on the Paytm network.</p>
+                </div>
+                <div class="card" style="border-top: 3px solid var(--green);">
+                    <div style="font-size: 36px; margin-bottom: 8px;">&#128220;</div>
+                    <h3>Licence</h3>
+                    <p>Paytm Insurance Broking (IRDAI broking licence) can sell shop cover and support claims. StockProof prepares evidence only.</p>
+                </div>
+                <div class="card" style="border-top: 3px solid var(--orange);">
+                    <div style="font-size: 36px; margin-bottom: 8px;">&#128202;</div>
+                    <h3>Data</h3>
+                    <p>With merchant consent, Paytm sales records fill gaps in a shop's own registers. Proposed Paytm integration requires partner approval.</p>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 16px;">
+                <h3>Market sizing</h3>
+                <div class="split" style="gap: 24px; margin-top: 8px;">
+                    <div>
+                        <p style="font-size: 15px;">If 5% of Paytm merchants are packaged-goods shops and 10% of those are insured with usable records, the first addressable cohort is about <strong style="color: #fff;">82,000 subscriptions</strong>.</p>
+                    </div>
+                    <div style="display: flex; gap: 16px;">
+                        <div style="text-align: center;">
+                            <div style="font-size: 28px; font-weight: 800; color: var(--accent);">1.64 Cr</div>
+                            <div style="font-size: 11px; color: var(--text-muted);">MERCHANTS</div>
+                        </div>
+                        <div style="font-size: 24px; color: var(--text-muted); align-self: center;">&#8594;</div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 28px; font-weight: 800; color: var(--accent);">82K</div>
+                            <div style="font-size: 11px; color: var(--text-muted);">ADDRESSABLE</div>
+                        </div>
+                        <div style="font-size: 24px; color: var(--text-muted); align-self: center;">&#8594;</div>
+                        <div style="text-align: center;">
+                            <div style="font-size: 28px; font-weight: 800; color: var(--green);">4.1K</div>
+                            <div style="font-size: 11px; color: var(--text-muted);">YEAR 1 TARGET</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Proposed Paytm integration requires partner approval</span>
+            <span></span>
+        </div>
     </div>
-    <div class="card">
-      <h3>DPDP Act alignment</h3>
-      <ul>
-        <li>Purpose consent with atomic share revocation on withdrawal</li>
-        <li>Masks GSTIN, IFSC, UPI VPA, PAN, Aadhaar, email and phone in shared excerpts</li>
-        <li>GST e-invoice QR verification authenticates invoices</li>
-        <li>GSTR-2B cross-checks flag unuploaded purchase invoices</li>
-      </ul>
-    </div>
-  </div>
-  <div class="footer">
-    <span>Evidence preparation, not advice or payout</span>
-    <span>8 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 9: Pilot -->
-<div class="slide">
-  <div class="eyebrow">Next step</div>
-  <h2>45-day retrospective pilot</h2>
-  <div class="card" style="max-width: 800px;">
-    <h3>Design</h3>
-    <p>Prepare 30 matched historical claim files, masked, with StockProof and with the current manual method.</p>
-    <div style="margin-top: 16px;">
-      <h3>Primary metric</h3>
-      <p>Median time to a surveyor-reviewable stock evidence pack.</p>
+    <!-- SLIDE 9: Regulatory + Privacy -->
+    <div class="slide">
+        <div class="slide-content">
+            <div class="eyebrow">Compliance</div>
+            <h2>Regulatory and privacy</h2>
+            <div class="grid-2 animate-stagger">
+                <div class="card">
+                    <h3>IRDAI compliance</h3>
+                    <ul>
+                        <li>Run through Paytm Insurance Broking under its IRDAI broking licence</li>
+                        <li>StockProof prepares evidence only - insurer and surveyor own loss assessment</li>
+                        <li>Cover checks carry a non-advice broker-review notice</li>
+                        <li>Open: whether merchant-facing cover-check wording needs broker-only gating</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>DPDP Act alignment</h3>
+                    <ul>
+                        <li>Purpose consent with atomic share revocation on withdrawal</li>
+                        <li>PII masking in shared excerpts</li>
+                        <li>GST e-invoice QR verification</li>
+                        <li>GSTR-2B cross-checks flag unuploaded purchase invoices</li>
+                    </ul>
+                    <div style="margin-top: 12px; display: flex; gap: 6px; flex-wrap: wrap;">
+                        <span class="tag">GSTIN</span>
+                        <span class="tag">IFSC</span>
+                        <span class="tag">UPI VPA</span>
+                        <span class="tag">PAN</span>
+                        <span class="tag">Aadhaar</span>
+                        <span class="tag">Email</span>
+                        <span class="tag">Phone</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card" style="margin-top: 16px;">
+                <h3>Cryptographic vault</h3>
+                <div class="split" style="gap: 24px; margin-top: 8px;">
+                    <div>
+                        <ul>
+                            <li>SHA-256 sealed versions with hash-chained audit trail</li>
+                            <li>SQLite vault with tamper detection</li>
+                            <li>Verifiable ZIP bundles for external audit</li>
+                        </ul>
+                    </div>
+                    <div class="app-mockup" style="padding: 10px;">
+                        <div style="font-size: 10px; color: var(--green); font-weight: 600; letter-spacing: 0.08em;">VAULT AUDIT</div>
+                        <div class="mock-row"><span class="label">Sealed versions</span><span class="value" style="color: var(--green);">12</span></div>
+                        <div class="mock-row"><span class="label">Audit entries</span><span class="value">35</span></div>
+                        <div class="mock-row"><span class="label">Chain integrity</span><span class="mock-badge ok">VERIFIED</span></div>
+                        <div class="mock-row"><span class="label">Last seal</span><span class="value" style="font-size: 11px;">2026-11-16</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Evidence preparation, not advice or payout</span>
+            <span></span>
+        </div>
     </div>
-    <div style="margin-top: 16px;">
-      <h3>Target</h3>
-      <p><span class="highlight" style="font-size: 28px;">At least 50% faster</span> than manual, with every counted row traceable.</p>
-    </div>
-    <div style="margin-top: 16px;">
-      <h3>Kill criterion</h3>
-      <p>If the target is missed or if an unsupported quantity is ever shown as established stock.</p>
-    </div>
-  </div>
-  <div style="margin-top: 24px;">
-    <h3>What we need</h3>
-    <p>One engineer, one product and merchant ops lead, two part-time surveyors, an insurer claims owner, a privacy reviewer. Budget: up to 2 lakh INR. Data: 30 masked historical claim files and later consented merchant sales records.</p>
-  </div>
-  <div class="footer">
-    <span>Honest kill criterion - we stop if it does not work</span>
-    <span>9 / 10</span>
-  </div>
-</div>
 
-<!-- Slide 10: Close -->
-<div class="slide" style="text-align: center; justify-content: center; align-items: center;">
-  <div class="eyebrow">Thank you</div>
-  <h1 style="font-size: 72px;">StockProof</h1>
-  <p class="subtitle" style="text-align: center; max-width: 600px;">Claim-ready from day one.<br>Scan, reconcile, share - from the merchant's phone.</p>
-  <div style="margin-top: 32px; display: flex; gap: 32px; justify-content: center;">
-    <div>
-      <div class="stat">174</div>
-      <div class="stat-label">Tests</div>
+    <!-- SLIDE 10: Pilot + Close -->
+    <div class="slide">
+        <div class="slide-content" style="align-items: center; text-align: center; justify-content: center;">
+            <div class="eyebrow">Next step</div>
+            <h2>45-day retrospective pilot</h2>
+            <div class="grid-3" style="max-width: 900px; margin-top: 8px;">
+                <div class="stat-card">
+                    <div class="stat" style="font-size: 36px;">30</div>
+                    <div class="stat-label">Historical claims</div>
+                    <p style="font-size: 12px; margin-top: 4px;">Masked, matched pairs</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat" style="font-size: 36px; color: var(--green);">50%+</div>
+                    <div class="stat-label">Faster target</div>
+                    <p style="font-size: 12px; margin-top: 4px;">Median time to reviewable pack</p>
+                </div>
+                <div class="stat-card">
+                    <div class="stat" style="font-size: 36px; color: var(--orange);">2L INR</div>
+                    <div class="stat-label">Budget</div>
+                    <p style="font-size: 12px; margin-top: 4px;">Eng + ops + surveyors</p>
+                </div>
+            </div>
+            <div class="card" style="max-width: 600px; margin-top: 16px; text-align: left;">
+                <h3>Kill criterion</h3>
+                <p>If the target is missed or if any unsupported quantity is shown as established stock, we stop.</p>
+            </div>
+            <div style="margin-top: 32px;">
+                <h1 class="slide-title" style="font-size: clamp(40px, 5vw, 64px);">StockProof</h1>
+                <p style="color: var(--text-dim); font-size: 18px; margin-top: 8px;">Claim-ready from day one. Scan, reconcile, share.</p>
+            </div>
+            <div style="margin-top: 24px; display: flex; gap: 24px; justify-content: center;">
+                <div>
+                    <div class="stat" style="font-size: 36px;">174</div>
+                    <div class="stat-label">Tests</div>
+                </div>
+                <div>
+                    <div class="stat" style="font-size: 36px;">25+7</div>
+                    <div class="stat-label">Eval cases</div>
+                </div>
+                <div>
+                    <div class="stat" style="font-size: 36px; color: var(--green);">100%</div>
+                    <div class="stat-label">Precision</div>
+                </div>
+                <div>
+                    <div class="stat" style="font-size: 36px; color: var(--green);">0</div>
+                    <div class="stat-label">False counts</div>
+                </div>
+            </div>
+        </div>
+        <div class="slide-footer">
+            <span>Ankit Kumar (Jensen Huang) / github.com/ankitjha67/stockproof</span>
+            <span>Paytm Build for India AI Hackathon - Gurugram Finale</span>
+        </div>
     </div>
-    <div>
-      <div class="stat">25+7</div>
-      <div class="stat-label">Eval cases</div>
-    </div>
-    <div>
-      <div class="stat">100%</div>
-      <div class="stat-label">Precision</div>
-    </div>
-    <div>
-      <div class="stat">0</div>
-      <div class="stat-label">Adverse errors</div>
-    </div>
-  </div>
-  <div style="margin-top: 32px;">
-    <p style="color: #78909c;">Ankit Kumar (Jensen Huang) / github.com/ankitjha67/stockproof</p>
-  </div>
-  <div class="footer">
-    <span>Paytm Build for India AI Hackathon - Gurugram Edition</span>
-    <span>10 / 10</span>
-  </div>
-</div>
 
+    <!-- Pitch round detail -->
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Case study - Customer evidence</div>
+      <h2>The merchant needs a defensible stock position</h2>
+      <div class="grid-2">
+        <div class="card"><h3>Customer</h3><p>Insured kirana and packaged-goods retailers. The owner or accountant gathers invoices, POS exports and return slips after a loss.</p></div>
+        <div class="card"><h3>Evidence of the need</h3><p>SBI General lists stock records and sales and purchase records for commercial claims. The workflow example is synthetic; actual preparation time remains to be measured.</p><p><a href="https://www.sbigeneral.in/claim/commercial">Commercial claims checklist</a></p></div>
+      </div>
+      <div class="card"><h3>Failure modes</h3><p>Cartons and packs differ. Supplier labels vary. A credit note may lack a physical return. Missing opening stock prevents a supported closing balance.</p></div>
+    </div><div class="slide-footer"><span>Case study</span><span>Customer and problem</span></div></div>
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Core AI - Live demonstration</div>
+      <h2>Read the source. Review the match. Reconcile.</h2>
+      <div class="grid-3">
+       <div class="card"><h3>1. Capture</h3><p>Open Claim Pack and load the synthetic flood case. Inspect the photographed return slip and its source highlight.</p></div>
+       <div class="card"><h3>2. Match</h3><p>AI proposes document fields and SKU matches. Review JH-BDL with a reason. Missing factors and ambiguous rows stay held.</p></div>
+       <div class="card"><h3>3. Verify</h3><p>Trace tea: 0 + 120 - 36 - 24 = 60 packs. Inspect the excluded post-cutoff sale, then seal and export the pack.</p></div>
+      </div>
+      <div class="card"><p>Run the working local app for this sequence. AI reads unstructured records and proposes mappings. Rules calculate supported quantities. Without extraction and matching, the core journey requires manual transcription.</p><p><a href="http://127.0.0.1:8780" target="_blank" rel="noopener">Open local prototype</a> - Start with python -m stockproof.</p></div>
+    </div><div class="slide-footer"><span>Functional prototype</span><span>Local server required</span></div></div>
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Market - Planning assumptions</div>
+      <h2>Validate the eligible cohort before scaling</h2>
+      <div class="grid-3">
+        <div class="stat-card"><div class="stat">1.64 Cr</div><div class="stat-label">Merchant subscription base used</div></div>
+        <div class="stat-card"><div class="stat">82,000</div><div class="stat-label">Illustrative eligible cohort</div></div>
+        <div class="stat-card"><div class="stat">4,100</div><div class="stat-label">24-month capture scenario</div></div>
+      </div>
+      <div class="card"><h3>Calculation and uncertainty</h3><p>1.64 crore x 5% packaged-goods shops x 10% insured with usable records = 82,000. A 5% capture assumption yields 4,100. These are planning hypotheses, not observed adoption. Validate unique merchants, insurance penetration, consent and activation with Paytm.</p></div>
+    </div><div class="slide-footer"><span>Size of prize</span><span>Assumptions require validation</span></div></div>
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Business case</div><h2>Test review effort before setting a price</h2>
+      <div class="grid-2">
+        <div class="card"><h3>Value hypothesis</h3><p>Less manual transcription and fewer source queries could reduce preparation and review effort. Measure minutes saved and query rounds per file.</p></div>
+        <div class="card"><h3>Unit economics</h3><p>Value per case = minutes saved x loaded cost per minute. Subtract OCR and model calls, storage, support and review costs. Test broker or insurer funding in the pilot.</p></div>
+      </div>
+      <div class="card"><h3>Key risks</h3><p>Incomplete records, OCR errors, privacy exposure, low claim frequency and partner approval delays. Hold unsupported rows, minimize shared data and gate rollout on measured performance.</p></div>
+    </div><div class="slide-footer"><span>Commercial feasibility</span><span>Pricing unvalidated</span></div></div>
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Partner route</div><h2>Keep regulated decisions with the authorized party</h2>
+      <div class="grid-2">
+        <div class="card"><h3>Insurance route</h3><p>Proposed route: Paytm Insurance Broking subject to approval. Insurers and authorized surveyors assess losses and decide payouts. Cover checks need compliance review before merchant release.</p></div>
+        <div class="card"><h3>Data route</h3><p>Obtain purpose-specific consent for sharing, mask sensitive excerpts, expire review links and revoke access on withdrawal. Review retention, provider processing and access controls before any real-file pilot.</p></div>
+      </div>
+      <div class="card"><p>Paytm sales data integration is a future consented partnership dependency. No wallet, lending, investment or cross-border product is proposed in this insurance theme.</p></div>
+    </div><div class="slide-footer"><span>Regulatory realism</span><span>Partner approval pending</span></div></div>
+    <div class="slide"><div class="slide-content">
+      <div class="eyebrow">Pilot decision</div><h2>45 days to test reviewable-pack preparation</h2>
+      <div class="grid-3">
+       <div class="card"><h3>Days 1-10</h3><p>Secure sponsor and approvals. Select 30 masked historical files and define reviewable-pack criteria.</p></div>
+       <div class="card"><h3>Days 11-35</h3><p>Run matched manual and assisted preparation. Log time, exceptions, source coverage and reviewer queries.</p></div>
+       <div class="card"><h3>Days 36-45</h3><p>Compare median times on matched files. Review failures with surveyors and decide whether to proceed.</p></div>
+      </div>
+      <div class="card"><h3>Pass or stop</h3><p>Pass if median preparation time falls at least 50% with 100% source traceability and zero unsupported quantities counted. Stop otherwise. Proposed budget INR 2 lakh, subject to partner resourcing.</p></div>
+    </div><div class="slide-footer"><span>Smallest test</span><span>30 matched files</span></div></div>
+    </div><!-- /.slide-deck -->
+
+    <!-- Navigation -->
+    <div class="nav-controls">
+        <button class="nav-btn" onclick="prevSlide()">&#8592;</button>
+        <span class="slide-counter"><span id="current">1</span> / <span id="total">10</span></span>
+        <button class="nav-btn" onclick="nextSlide()">&#8594;</button>
+    </div>
+
+    <div class="deck-tools">
+    <button class="deck-tool" id="indexBtn">Slides</button><button class="deck-tool" id="notesBtn">Notes</button>
+    <button class="deck-tool" id="judgeBtn">Judge Q&amp;A</button>
+    <button class="deck-tool" id="fullBtn">Fullscreen</button>
+    </div>
+    <section id="slideIndex" hidden aria-label="Slide index"><button class="deck-tool" id="closeIndex">Close</button><h2>Slide index</h2><div id="indexLinks"></div></section><div class="presenter-note" id="noteBox" hidden></div>
+    <section id="judgePanel" role="dialog" aria-modal="true" aria-label="Judge questions" hidden>
+      <button class="deck-tool" id="closeJudge">Close Q&amp;A</button>
+      <h2 style="margin-top:14px">Judge challenge desk</h2>
+      <p>Choose a challenge. Reveal the response when ready.</p>
+      <div class="judge-layout"><div id="questionList"></div><div id="answerBox"></div></div>
+    </section>
+    <script>
+        const challenges = [
+          ["Evidence", "What if the opening stock is missing?", "Mark the opening balance unverified. Reconstruct only what supporting records establish and request a physical count or other evidence. Do not silently assume zero."],
+          ["Evidence", "What if a credit note is not a physical return?", "A financial credit alone does not establish returned inventory. Keep it separate until a stock movement is supported."],
+          ["Evidence", "What if invoices are duplicated across uploads?", "Preserve source identity and review duplicate candidates before counting. A duplicate must never inflate stock."],
+          ["Evidence", "How do carton and unit quantities reconcile?", "Use an evidenced SKU conversion factor. If the factor is missing or inconsistent, flag the row for review instead of guessing."],
+          ["Evidence", "Can the merchant change a quantity after sealing?", "A correction should create a new version with its source and reason. Verify the audit chain and retain the earlier sealed version."],
+          ["AI", "What stops a model hallucinating stock?", "Extraction is a proposal. Deterministic reconciliation and source-linked rows decide what can be counted. Uncertain rows remain reviewable."],
+          ["AI", "What happens if every cloud provider fails?", "Use the available local extraction path where supported. Surface failure and allow retry or manual review. Do not promise uninterrupted service."],
+          ["AI", "Why use multiple providers?", "Different extraction failures can benefit from fallback. Provider availability, cost and data handling still require configuration and monitoring."],
+          ["Trust", "Does a hash prove the invoice is genuine?", "No. A hash helps detect changes after sealing. Authenticity needs independent checks and human review."],
+          ["Trust", "Can a forged invoice pass the QR check?", "A QR or format check alone cannot establish a valid purchase. Cross-check available records and flag unresolved inconsistencies."],
+          ["Trust", "Who decides the claim payout?", "The insurer and authorized surveyor retain assessment and payout decisions. StockProof prepares evidence for their review."],
+          ["Privacy", "What if consent is withdrawn after sharing?", "Revoke access within the system and record the event. Previously downloaded copies require a separate recipient handling process."],
+          ["Privacy", "Would you send customer invoices to every LLM?", "Only with approved processing terms and consent where required. Minimize and mask data, restrict providers and use local processing where necessary."],
+          ["Business", "Where did the 82,000 cohort come from?", "It is a hypothesis: 1.64 crore times 5% times 10%. Validate both assumptions and the eligible merchant base before treating it as a market forecast."],
+          ["Business", "Who pays and why?", "The pilot should test whether a broker or insurer values reduced review effort enough to fund it. Pricing and commercial terms remain unvalidated."],
+          ["Business", "What if merchants rarely make claims?", "Measure onboarding effort and ongoing cost against expected claim frequency. A low-frequency workflow may need partner-funded distribution."],
+          ["Pilot", "What would make you stop the pilot?", "Stop if median time to a reviewable pack misses the 50% reduction target or any unsupported quantity is presented as established stock."],
+          ["Pilot", "How will you avoid cherry-picking cases?", "Predefine eligibility, use matched historical cases and record exclusions. Measure time with the same start and end points for both workflows."],
+          ["Pilot", "Do 174 tests prove production readiness?", "No. The reported suite covers engineering checks. Real insurer integration, security review and a controlled pilot remain necessary."],
+          ["Scale", "What breaks at 50 documents or on a corrupt upload?", "The prototype has explicit file and size limits. Reject invalid inputs clearly, preserve valid work and test recovery before expanding capacity."],
+          ["Scale", "What if two reviewers edit the same case?", "Check version conflict handling before deployment. A production pilot needs concurrency controls and a clear audit trail."],
+          ["Strategy", "Why would Paytm build this?", "Merchant distribution and a potential regulated broking route make it worth testing. Consent, partner approvals and economics still need validation."]
+        ];
+        const panel = document.getElementById('judgePanel');
+        const list = document.getElementById('questionList');
+        const answer = document.getElementById('answerBox');
+        let selected = 0;
+        function chooseQuestion(i) {
+          selected = i;
+          [...list.children].forEach((b,j) => b.classList.toggle('judge-selected',i===j));
+          answer.replaceChildren();
+          const title = document.createElement('h3');
+          title.textContent = challenges[i][1];
+          const reveal = document.createElement('button');
+          reveal.className = 'deck-tool'; reveal.textContent = 'Reveal response';
+          reveal.onclick = () => {
+            const p = document.createElement('p'); p.textContent = challenges[i][2];
+            answer.append(p); reveal.remove();
+          };
+          answer.append(title,reveal);
+        }
+        challenges.forEach((q,i) => {
+          const b = document.createElement('button'); b.className='deck-tool';
+          b.textContent = (i+1) + '. ' + q[1]; b.onclick=()=>chooseQuestion(i); list.append(b);
+        });
+        document.getElementById('judgeBtn').onclick = () => { panel.hidden=false; chooseQuestion(selected); document.getElementById('closeJudge').focus(); };
+        function closeJudge() { panel.hidden=true; document.getElementById('judgeBtn').focus(); }
+        document.getElementById('closeJudge').onclick=closeJudge;
+        document.getElementById('fullBtn').onclick=async () => {
+          try { if(document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }
+          catch { document.getElementById('fullBtn').textContent='Fullscreen unavailable'; }
+        };
+        const cues = [
+          'Open with the merchant who has lost stock and needs a defensible record.',
+          'Ask what happens when invoices and physical records disagree.',
+          'Walk through ledger, cover check and claim pack. Keep insurer decisions separate.',
+          'Show extraction, review and deterministic reconciliation. Explain the fallback.',
+          'Trace one quantity back to its source. Explain unverified rows.',
+          'Describe provider fallback without promising uptime.',
+          'Separate test coverage from real-world validation.',
+          'State that market sizing assumptions and partner access require validation.',
+          'Explain consent, masking and the limits of hashes.',
+          'Ask for a 45-day pilot with a measurable stop rule.'
+        ];
+        const noteBox = document.getElementById('noteBox');
+        document.getElementById('notesBtn').onclick=()=>{ noteBox.hidden=!noteBox.hidden; noteBox.textContent=cues[current-1] || ''; };
+        const indexPanel = document.getElementById('slideIndex');
+        document.querySelectorAll('.slide').forEach((slide,i) => {
+          const button = document.createElement('button');
+          button.className='deck-tool';
+          button.textContent=(i+1)+'. '+(slide.querySelector('h1,h2')?.textContent || 'Slide');
+          button.onclick=()=>{ indexPanel.hidden=true; showSlide(i+1); };
+          document.getElementById('indexLinks').append(button);
+        });
+        document.getElementById('indexBtn').onclick=()=>{ indexPanel.hidden=false; document.getElementById('closeIndex').focus(); };
+        document.getElementById('closeIndex').onclick=()=>{ indexPanel.hidden=true; document.getElementById('indexBtn').focus(); };
+        let current = 1;
+        const total = document.querySelectorAll('.slide').length;
+        document.getElementById('total').textContent = total;
+
+        function showSlide(n) {
+            if (n < 1) n = 1;
+            if (n > total) n = total;
+            current = n;
+            noteBox.textContent = cues[n-1] || 'Present the evidence and state the remaining assumptions.';
+            document.querySelectorAll('.slide').forEach((s, i) => {
+                s.classList.toggle('active', i === n - 1);
+            });
+            document.getElementById('current').textContent = n;
+            document.getElementById('progressBar').style.width = (n / total * 100) + '%';
+        }
+
+        function nextSlide() { showSlide(current + 1); }
+        function prevSlide() { showSlide(current - 1); }
+
+        document.addEventListener('keydown', (e) => {
+            if (!indexPanel.hidden) { if(e.key === 'Escape') document.getElementById('closeIndex').click(); return; }
+            if (!panel.hidden) { if(e.key === 'Escape') closeJudge(); return; }
+            if(e.target.closest('button')) return;
+            if(e.key === 'j' || e.key === 'J') { document.getElementById('judgeBtn').click(); return; }
+            if(e.key === 'Home') showSlide(1);
+            if(e.key === 'End') showSlide(total);
+            if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); nextSlide(); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); prevSlide(); }
+        });
+
+        let touchStartX = 0;
+        document.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+        document.addEventListener('touchend', (e) => {
+            const diff = touchStartX - e.changedTouches[0].clientX;
+            if (Math.abs(diff) > 50) { diff > 0 ? nextSlide() : prevSlide(); }
+        });
+
+        showSlide(1);
+    </script>
 </body>
 </html>
+
+

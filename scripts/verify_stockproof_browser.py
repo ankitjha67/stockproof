@@ -550,9 +550,196 @@ def verify_mobile(browser, url):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     verify_initial(page, url)
     assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
+    # Verify mobile bottom navigation switches sections cleanly without horizontal overflow
+    expect(page.locator("#mobile-bottom-nav")).to_be_visible()
+    page.locator("#mobile-bottom-nav button[data-view='scans']").tap()
+    expect(page.locator("#ai-scans")).to_be_visible()
+    expect(page.locator("#documents")).to_be_hidden()
+    assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
+    page.locator("#mobile-bottom-nav button[data-view='history']").tap()
+    expect(page.locator("#history-rag")).to_be_visible()
+    assert page.evaluate("innerWidth === document.documentElement.scrollWidth")
+    page.locator("#mobile-bottom-nav button[data-view='all']").tap()
+    expect(page.locator("#documents")).to_be_visible()
     page.screenshot(path=RUNTIME / "mobile.png", full_page=True)
     page.get_by_role("button", name="Needs review (1)").tap()
     expect(page.get_by_role("heading", name="JH-BDL")).to_be_visible()
+    page.close()
+
+
+def verify_app_shell_and_scans(browser, url):
+    page = browser.new_page(viewport={"width": 1440, "height": 960}, accept_downloads=True)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("dialog", lambda dialog: dialog.accept())
+    verify_initial(page, url)
+
+    # 1. Top menu bar section switching
+    for view_key, visible_sel, hidden_sel in [
+        ("claim", "#claim-section", "#vault"),
+        ("vault", "#vault", "#claim-section"),
+        ("ledger", "#dashboard", "#claim-section"),
+        ("scans", "#ai-scans", "#claim-section"),
+        ("history", "#history-rag", "#claim-section"),
+        ("privacy", "#privacy-dpdp", "#claim-section"),
+    ]:
+        page.locator(f".app-menubar button[data-view='{view_key}']").click()
+        expect(page.locator(visible_sel)).to_be_visible()
+        expect(page.locator(hidden_sel)).to_be_hidden()
+
+    # 2. Options dialog: pause LLM (fast deterministic local OCR test), compact density, subbar toggle
+    page.locator("#options-menu-btn").click()
+    opt_dlg = page.locator("#options-dialog")
+    expect(opt_dlg).to_be_visible()
+    opt_dlg.locator("#opt-allow-llm").uncheck()
+    opt_dlg.locator("#opt-auto-save").uncheck()
+    opt_dlg.locator("#opt-table-density").select_option("compact")
+    assert page.evaluate("document.body.classList.contains('density-compact')") is True
+    opt_dlg.locator("#opt-show-subbar").uncheck()
+    expect(page.locator("#app-subbar")).to_be_hidden()
+    opt_dlg.locator("#opt-show-subbar").check()
+    expect(page.locator("#app-subbar")).to_be_visible()
+    opt_dlg.get_by_role("button", name="Close").click()
+    expect(page.locator("#ai-engine-pill")).to_contain_text("Local OCR")
+
+    # 3. Subbar quick commands: Blank case + Audit vault
+    page.locator("#cmd-start-blank").click()
+    expect(page.locator("#file-count")).to_have_text("0 files")
+    page.locator("#cmd-audit-vault").click()
+    expect(page.locator("#op-progress")).to_contain_text("Intact:", timeout=10_000)
+
+    # 4. Simulate camera scan via #camera-capture-input -> archives in SQLite (Vault auto-save stays off!) -> inspect, stage & delete in Scans & AI
+    page.locator("#camera-capture-input").set_input_files(str(FIXTURES / "supplier-return.png"))
+    expect(page.locator("#op-progress")).to_contain_text("Saved scan", timeout=25_000)
+    expect(page.locator("#case-count")).to_have_text("0 cases")
+
+    page.locator(".app-menubar button[data-view='scans']").click()
+    expect(page.locator("#scan-archive-count")).to_have_text("1 stored scan", timeout=10_000)
+    page.locator("#scan-archive-body").get_by_role("button", name="Inspect scan supplier-return.png").click()
+    expect(page.locator("#source-dialog")).to_be_visible()
+    expect(page.locator("#source-dialog-body")).to_contain_text("RET-982")
+    with page.expect_download() as scan_dl:
+        page.locator("#source-download").click()
+    assert scan_dl.value.path().read_bytes() == (FIXTURES / "supplier-return.png").read_bytes()
+    page.keyboard.press("Escape")
+
+    # Blank case -> go to Scans & AI -> click Add to case -> switches to Claim pack with 1 file staged!
+    page.locator("#cmd-start-blank").click()
+    expect(page.locator("#file-count")).to_have_text("0 files")
+    page.locator(".app-menubar button[data-view='scans']").click()
+    page.locator("#scan-archive-body").get_by_role("button", name="Add scan supplier-return.png to case").click()
+    expect(page.locator("#claim-section")).to_be_visible()
+    expect(page.locator("#file-count")).to_have_text("1 file")
+
+    # Verify Unified Invoice & Photo History + Hybrid RAG Explorer + Menu section cards before deleting scan
+    page.locator("#options-menu-btn").click()
+    expect(page.locator("#options-dialog")).to_be_visible()
+    page.locator("#menu-section-grid [data-menu-view='history']").click()
+    expect(page.locator("#options-dialog")).to_be_hidden()
+    expect(page.locator("#history-rag")).to_be_visible()
+    expect(page.locator("#hist-stat-photos")).to_have_text("1", timeout=10_000)
+    photo_img = page.locator("#history-photo-gallery img").first
+    expect(photo_img).to_be_visible(timeout=10_000)
+    assert photo_img.evaluate("image => image.decode().then(() => image.naturalWidth > 0)")
+
+    page.locator("#rag-query-input").fill("RET-982 return photo")
+    page.locator("#rag-submit-btn").click()
+    expect(page.locator("#rag-answer-box")).to_be_visible(timeout=15_000)
+    expect(page.locator("#rag-answer-brief")).to_contain_text("RET-982", timeout=15_000)
+    expect(page.locator("#rag-citations-grid .rag-cite-card").first).to_contain_text("RET-982")
+
+    page.locator("#cmd-start-blank").click()
+    expect(page.locator("#file-count")).to_have_text("0 files")
+    page.locator(".app-menubar button[data-view='history']").click()
+    page.locator("#rag-citations-grid").get_by_role("button", name="Add historical record supplier-return.png to case").click()
+    expect(page.locator("#claim-section")).to_be_visible()
+    expect(page.locator("#file-count")).to_have_text("1 file")
+
+    # Delete archived scan
+    page.locator(".app-menubar button[data-view='scans']").click()
+    page.locator("#scan-archive-body").get_by_role("button", name="Delete scan supplier-return.png").click()
+    expect(page.locator("#scan-archive-count")).to_have_text("0 stored scans", timeout=10_000)
+
+    # 5. Privacy and DPDP Center: live server PII redaction, seal-registry zero-leak probe, LLM consent, DPDP register export & erasure guard
+    page.locator("#cmd-privacy-center").click()
+    expect(page.locator("#privacy-dpdp")).to_be_visible()
+    expect(page.locator("#claim-section")).to_be_hidden()
+    page.locator("#dpdp-redact-run-btn").click()
+    expect(page.locator("#dpdp-redact-output")).to_be_visible()
+    expect(page.locator("#dpdp-redact-output")).to_contain_text("[REDACTED-GSTIN]")
+    expect(page.locator("#dpdp-redact-output")).to_contain_text("[REDACTED-ID]")
+    expect(page.locator("#dpdp-redact-output")).to_contain_text("[REDACTED-UPI]")
+    expect(page.locator("#dpdp-redact-output")).to_contain_text("TEA-250")
+
+    page.locator("#dpdp-seal-probe-btn").click()
+    expect(page.locator("#dpdp-seal-output")).to_be_visible()
+    expect(page.locator("#dpdp-seal-output")).to_contain_text('"registered":')
+
+    page.locator("#dpdp-withdraw-llm-btn").click()
+    expect(page.locator("#dpdp-llm-consent-pill")).to_contain_text("Withdrawn", timeout=10_000)
+    page.locator("#dpdp-grant-llm-btn").click()
+    expect(page.locator("#dpdp-llm-consent-pill")).to_contain_text("Consent active", timeout=10_000)
+    expect(page.locator("#dpdp-consents-body")).to_contain_text("cloud_llm_extraction")
+
+    with page.expect_download() as dpdp_dl:
+        page.locator("#dpdp-export-register-btn").click()
+    dpdp_json = json.loads(dpdp_dl.value.path().read_bytes())
+    assert dpdp_json["overview"]["residency"]["cloud_vault_storage"] is False
+
+    expect(page.locator("#dpdp-erase-vault-btn")).to_be_disabled()
+    page.locator("#dpdp-erase-confirm-input").fill("ERASE LOCAL VAULT")
+    expect(page.locator("#dpdp-erase-vault-btn")).to_be_enabled()
+    page.locator("#dpdp-erase-confirm-input").fill("")
+    expect(page.locator("#dpdp-erase-vault-btn")).to_be_disabled()
+
+    # 6. Multilingual UI (13 Indian languages), Hands-Free Voice/Chat Copilot & Inline LLM Integrations
+    page.locator("#options-menu-btn").click()
+    page.locator("#opt-allow-llm").uncheck()
+    page.locator("#options-dialog").get_by_role("button", name="Close").click()
+
+    page.locator("#cmd-sample-case").click()
+    expect(page.get_by_role("button", name="Cardamom Tea 250 g")).to_be_visible(timeout=20_000)
+    expect(page.locator("#lang-select option")).to_have_count(13)
+    page.locator("#lang-select").select_option("hi-IN")
+    expect(page.locator("h1[data-i18n='hero_title']")).to_have_text("स्टॉक रिकंसिलिएशन")
+    expect(page.locator(".app-menubar button[data-view='claim']")).to_have_text("क्लेम पैक")
+
+    # Inline AI report summary + SKU formula explanation + AI suggest SKU on held review card
+    page.locator("#ai-explain-report-btn").click()
+    expect(page.locator("#ai-report-brief")).to_be_visible(timeout=15_000)
+    expect(page.locator("#ai-report-brief")).to_contain_text("TEA-250", timeout=20_000)
+    page.get_by_role("button", name="Cardamom Tea 250 g").click()
+    page.locator("button[data-i18n='ai_sku_btn']").click()
+    expect(page.locator("#ai-sku-brief")).to_be_visible(timeout=15_000)
+    expect(page.locator("#ai-sku-brief")).to_contain_text("TEA-250", timeout=20_000)
+
+    page.locator("button[data-tab='review']").click()
+    rev_card = page.locator(".issue-list .review-card").first
+    rev_card.locator("button[data-i18n='ai_suggest_btn']").click()
+    expect(rev_card).to_contain_text("AI suggestion", timeout=15_000)
+    assert rev_card.locator("select").input_value() == "BROOM-01"
+
+    # Quick-fetch chip opens Multilingual AI Chat Copilot with grounded Hindi reply & action chips
+    page.locator("#chip-fetch-stock").click()
+    expect(page.locator("#ai-chat-dialog")).to_be_visible()
+    expect(page.locator("#chat-messages")).to_contain_text("TEA-250", timeout=15_000)
+    # Simulate Android/Web voice transcript delivery without typing
+    page.evaluate("() => window.StockProofApp.askAi('Show items needing review', { fromVoice: true, forceOpen: true })")
+    expect(page.locator("#chat-messages")).to_contain_text("JH-BDL", timeout=15_000)
+    page.keyboard.press("Escape")
+    expect(page.locator("#ai-chat-dialog")).to_be_hidden()
+
+    # Urdu RTL layout check -> reset preferences restores English LTR cleanly
+    page.locator("#lang-select").select_option("ur-IN")
+    assert page.evaluate("document.documentElement.getAttribute('dir')") == "rtl"
+
+    page.locator("#options-menu-btn").click()
+    page.locator("#opt-reset-prefs").click()
+    assert page.evaluate("document.body.dataset.activeView") == "all"
+    assert page.evaluate("document.documentElement.getAttribute('dir')") == "ltr"
+    expect(page.locator("h1[data-i18n='hero_title']")).to_have_text("Stock reconciliation")
+    page.locator("#options-dialog").get_by_role("button", name="Close").click()
+    assert not errors, errors
     page.close()
 
 
@@ -753,7 +940,8 @@ def main():
                     verify_ledger(browser, url)
                     verify_surveyor(browser, url)
                     verify_mobile(browser, url)
-                print("Desktop, vault, ledger, surveyor and mobile browser checks passed.", flush=True)
+                    verify_app_shell_and_scans(browser, url)
+                print("Desktop, vault, ledger, surveyor, mobile and production shell checks passed.", flush=True)
             if args.artifacts:
                 export_pitch(browser)
             if args.artifacts or args.record_only:

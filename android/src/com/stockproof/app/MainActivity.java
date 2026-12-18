@@ -14,6 +14,8 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.ImageDecoder;
 import android.graphics.Matrix;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +24,9 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.text.InputType;
 import android.util.Base64;
 import android.util.TypedValue;
@@ -72,7 +77,25 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
     private static final int REQ_CAMERA_PERMISSION = 1002;
     private static final int REQ_CAMERA_SCAN = 1003;
     private static final int REQ_CAMERA_SCAN_PERMISSION = 1004;
+    private static final int REQ_VOICE_PERMISSION = 1005;
+    private static final int REQ_VOICE_INPUT = 1006;
     private static final int MAX_SCAN_EDGE_PX = 2400;
+
+    private static final String[][] INDIAN_LANGUAGES = {
+            {"en-IN", "English (India)"},
+            {"hi-IN", "Hindi - हिन्दी"},
+            {"bn-IN", "Bengali - বাংলা"},
+            {"te-IN", "Telugu - తెలుగు"},
+            {"mr-IN", "Marathi - मराठी"},
+            {"ta-IN", "Tamil - தமிழ்"},
+            {"gu-IN", "Gujarati - ગુજરાતી"},
+            {"kn-IN", "Kannada - ಕನ್ನಡ"},
+            {"ml-IN", "Malayalam - മലയാളം"},
+            {"pa-IN", "Punjabi - ਪੰਜਾਬੀ"},
+            {"or-IN", "Odia - ଓଡ଼ିଆ"},
+            {"as-IN", "Assamese - অসমীয়া"},
+            {"ur-IN", "Urdu - اردو"}
+    };
 
     private static final String BLOB_HOOK_JS =
             "(function(){"
@@ -158,6 +181,11 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
     private boolean mainFrameFailed = false;
     private AlertDialog activeJsDialog;
     private int progressEpoch = 0;
+    private TextToSpeech ttsEngine;
+    private boolean ttsReady = false;
+    private String pendingTtsText = null;
+    private String pendingTtsLang = "en-IN";
+    private String pendingVoiceLang = "en-IN";
 
     public static boolean isSafeServerUrl(String candidate) {
         if (candidate == null) {
@@ -272,7 +300,17 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0A0E1A"));
-        root.setFitsSystemWindows(true);
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return android.view.WindowInsets.CONSUMED;
+            });
+        } else {
+            root.setFitsSystemWindows(true);
+        }
 
         // Top native toolbar
         LinearLayout bar = new LinearLayout(this);
@@ -305,12 +343,16 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         bar.addView(titleWrap);
 
         Button scanBtn = makeBarButton("Scan", v -> requestCameraScan("claim"));
-        scanBtn.setBackgroundColor(Color.parseColor("#42A5F5"));
+        scanBtn.setBackground(makeRoundedDrawable("#42A5F5", "#42A5F5", 8));
         scanBtn.setTextColor(Color.parseColor("#0A0E1A"));
+        scanBtn.setTypeface(scanBtn.getTypeface(), android.graphics.Typeface.BOLD);
         bar.addView(scanBtn);
         bar.addView(makeBarButton("Guide", v -> showOnboarding(0)));
         bar.addView(makeBarButton("Exports", v -> showExportsDialog()));
-        bar.addView(makeBarButton("Server", v -> showServerDialog()));
+        Button menuBtn = makeBarButton("Menu", v -> showAppMenuDialog());
+        menuBtn.setBackground(makeRoundedDrawable("#1D233A", "#42A5F5", 8));
+        menuBtn.setTextColor(Color.parseColor("#E2E8F0"));
+        bar.addView(menuBtn);
 
         root.addView(bar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -549,6 +591,26 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         loadWorkspace();
     }
 
+    private GradientDrawable makeRoundedDrawable(String fillHex, String strokeHex, int radiusDp) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.RECTANGLE);
+        gd.setCornerRadius(dp(radiusDp));
+        gd.setColor(Color.parseColor(fillHex));
+        if (strokeHex != null && !strokeHex.isEmpty()) {
+            gd.setStroke(dp(1), Color.parseColor(strokeHex));
+        }
+        return gd;
+    }
+
+    private GradientDrawable makeHeaderGradientDrawable(int topRadiusDp) {
+        GradientDrawable gd = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.parseColor("#1A237E"), Color.parseColor("#0D47A1")});
+        float r = dp(topRadiusDp);
+        gd.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        return gd;
+    }
+
     private Button makeActionButton(String label, String bgHex, String fgHex, View.OnClickListener listener) {
         Button btn = new Button(this);
         btn.setText(label);
@@ -556,7 +618,7 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         btn.setSingleLine(true);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         btn.setTextColor(Color.parseColor(fgHex));
-        btn.setBackgroundColor(Color.parseColor(bgHex));
+        btn.setBackground(makeRoundedDrawable(bgHex, "#262D42", 10));
         btn.setPadding(dp(16), dp(10), dp(16), dp(10));
         btn.setOnClickListener(listener);
         return btn;
@@ -569,12 +631,12 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         btn.setSingleLine(true);
         btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         btn.setTextColor(Color.parseColor("#CBD5E1"));
-        btn.setBackgroundColor(Color.parseColor("#1E293B"));
+        btn.setBackground(makeRoundedDrawable("#161B2E", "#262D42", 8));
         btn.setMinHeight(dp(30));
         btn.setMinimumHeight(dp(30));
         btn.setMinWidth(0);
         btn.setMinimumWidth(0);
-        btn.setPadding(dp(7), dp(3), dp(7), dp(3));
+        btn.setPadding(dp(8), dp(3), dp(8), dp(3));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = dp(4);
@@ -829,40 +891,358 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
         });
     }
 
+    private void evalWorkspaceApp(String methodCall) {
+        if (webView == null) {
+            return;
+        }
+        if (onboardingOverlay != null && onboardingOverlay.getVisibility() == View.VISIBLE) {
+            finishOnboarding();
+        }
+        String js = "if (window.StockProofApp) { window.StockProofApp." + methodCall + "; }";
+        webView.evaluateJavascript(js, null);
+    }
+
+    private interface MenuPickCallback {
+        void onPick(int index);
+    }
+
+    private AlertDialog createDarkShellDialog(View cardView) {
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setView(cardView)
+                .create();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+        return dlg;
+    }
+
+    private LinearLayout buildDarkDialogHeader(String titleText, String subtitleText) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setBackground(makeHeaderGradientDrawable(15));
+        header.setPadding(dp(16), dp(12), dp(16), dp(11));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(titleText);
+        titleView.setTextColor(Color.parseColor("#FFFFFF"));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        titleView.setTypeface(titleView.getTypeface(), android.graphics.Typeface.BOLD);
+        header.addView(titleView);
+
+        if (subtitleText != null && !subtitleText.isEmpty()) {
+            TextView subView = new TextView(this);
+            subView.setText(subtitleText);
+            subView.setTextColor(Color.parseColor("#BBDEFB"));
+            subView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            subView.setPadding(0, dp(2), 0, 0);
+            header.addView(subView);
+        }
+        return header;
+    }
+
+    private void showThemedListDialog(
+            String titleText,
+            String subtitleText,
+            String[] groups,
+            String[] items,
+            MenuPickCallback callback,
+            String neutralLabel,
+            Runnable neutralAction) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(makeRoundedDrawable("#111728", "#262D42", 16));
+
+        card.addView(buildDarkDialogHeader(titleText, subtitleText));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(true);
+        LinearLayout listWrap = new LinearLayout(this);
+        listWrap.setOrientation(LinearLayout.VERTICAL);
+        listWrap.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        String prevGroup = "";
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            String grp = (groups != null && i < groups.length && groups[i] != null) ? groups[i] : "";
+            if (!grp.isEmpty() && !grp.equals(prevGroup)) {
+                prevGroup = grp;
+                TextView grpHeader = new TextView(this);
+                grpHeader.setText(grp);
+                grpHeader.setTextColor(Color.parseColor("#42A5F5"));
+                grpHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                grpHeader.setTypeface(grpHeader.getTypeface(), android.graphics.Typeface.BOLD);
+                grpHeader.setPadding(dp(4), i == 0 ? dp(2) : dp(8), dp(4), dp(3));
+                listWrap.addView(grpHeader);
+            }
+
+            TextView row = new TextView(this);
+            row.setText(items[i]);
+            row.setTextColor(Color.parseColor("#F1F5F9"));
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            boolean isAccentRow = items[i].startsWith("AI Assistant") || items[i].startsWith("Section: History");
+            row.setBackground(makeRoundedDrawable(
+                    isAccentRow ? "#182442" : "#161B2E",
+                    isAccentRow ? "#3B82F6" : "#262D42",
+                    10));
+            row.setPadding(dp(12), dp(8), dp(12), dp(8));
+            row.setClickable(true);
+            row.setFocusable(true);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rowLp.bottomMargin = dp(5);
+            row.setLayoutParams(rowLp);
+            row.setOnClickListener(v -> {
+                if (holder[0] != null && holder[0].isShowing()) {
+                    holder[0].dismiss();
+                }
+                if (callback != null) {
+                    callback.onPick(idx);
+                }
+            });
+            listWrap.addView(row);
+        }
+        scroll.addView(listWrap);
+
+        int maxScrollHeight = Math.round(getResources().getDisplayMetrics().heightPixels * 0.66f);
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scroll.setLayoutParams(scrollLp);
+        card.addView(scroll);
+        scroll.post(() -> {
+            if (scroll.getHeight() > maxScrollHeight) {
+                ViewGroup.LayoutParams lp = scroll.getLayoutParams();
+                lp.height = maxScrollHeight;
+                scroll.setLayoutParams(lp);
+            }
+        });
+
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(12), dp(6), dp(12), dp(12));
+
+        if (neutralLabel != null && neutralAction != null) {
+            Button nBtn = makeActionButton(neutralLabel, "#161B2E", "#90CAF9", v -> {
+                if (holder[0] != null && holder[0].isShowing()) {
+                    holder[0].dismiss();
+                }
+                neutralAction.run();
+            });
+            nBtn.setPadding(dp(14), dp(7), dp(14), dp(7));
+            LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nlp.rightMargin = dp(8);
+            nBtn.setLayoutParams(nlp);
+            footer.addView(nBtn);
+        }
+
+        Button closeBtn = makeActionButton("Close", "#1D233A", "#E2E8F0", v -> {
+            if (holder[0] != null && holder[0].isShowing()) {
+                holder[0].dismiss();
+            }
+        });
+        closeBtn.setPadding(dp(16), dp(7), dp(16), dp(7));
+        footer.addView(closeBtn);
+        card.addView(footer);
+
+        holder[0] = createDarkShellDialog(card);
+        holder[0].show();
+    }
+
+    private void showAppMenuDialog() {
+        final String[] items = {
+                "Section: Overview (All modules)",
+                "Section: Claim pack",
+                "Section: Saved vault and shares",
+                "Section: Stock ledger and cover",
+                "Section: Scans and AI center",
+                "Section: History and RAG archive",
+                "Section: Privacy and DPDP center",
+                "AI Assistant (Voice and Chat)",
+                "Language (13 Indian languages)",
+                "Workspace options and preferences",
+                "Emergency: Revoke all surveyor links",
+                "Run SQLite Vault SHA-256 audit",
+                "Probe configured AI providers",
+                "Print current packet",
+                "Server connection URL",
+                "Reload workspace"
+        };
+        final String[] groups = {
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "WORKSPACE SECTIONS",
+                "AI, VOICE & PREFERENCES",
+                "AI, VOICE & PREFERENCES",
+                "AI, VOICE & PREFERENCES",
+                "VAULT & SYSTEM TOOLS",
+                "VAULT & SYSTEM TOOLS",
+                "VAULT & SYSTEM TOOLS",
+                "VAULT & SYSTEM TOOLS",
+                "VAULT & SYSTEM TOOLS",
+                "VAULT & SYSTEM TOOLS"
+        };
+        showThemedListDialog(
+                "StockProof menu",
+                "Navigate modules, voice AI, 13 languages, and vault security",
+                groups,
+                items,
+                which -> {
+                    switch (which) {
+                        case 0:
+                            evalWorkspaceApp("setView('all')");
+                            break;
+                        case 1:
+                            evalWorkspaceApp("setView('claim')");
+                            break;
+                        case 2:
+                            evalWorkspaceApp("setView('vault')");
+                            break;
+                        case 3:
+                            evalWorkspaceApp("setView('ledger')");
+                            break;
+                        case 4:
+                            evalWorkspaceApp("setView('scans')");
+                            break;
+                        case 5:
+                            evalWorkspaceApp("setView('history')");
+                            break;
+                        case 6:
+                            evalWorkspaceApp("setView('privacy')");
+                            break;
+                        case 7:
+                            evalWorkspaceApp("openChat({})");
+                            break;
+                        case 8:
+                            showLanguageDialog();
+                            break;
+                        case 9:
+                            evalWorkspaceApp("openOptions()");
+                            break;
+                        case 10:
+                            evalWorkspaceApp("revokeAllShares()");
+                            break;
+                        case 11:
+                            evalWorkspaceApp("runAudit()");
+                            break;
+                        case 12:
+                            evalWorkspaceApp("probeAi()");
+                            break;
+                        case 13:
+                            requestPrint();
+                            break;
+                        case 14:
+                            showServerDialog();
+                            break;
+                        case 15:
+                            loadWorkspace();
+                            break;
+                        default:
+                            break;
+                    }
+                },
+                null,
+                null);
+    }
+
+    private void showLanguageDialog() {
+        String[] labels = new String[INDIAN_LANGUAGES.length];
+        for (int i = 0; i < INDIAN_LANGUAGES.length; i++) {
+            labels[i] = INDIAN_LANGUAGES[i][1] + " (" + INDIAN_LANGUAGES[i][0] + ")";
+        }
+        showThemedListDialog(
+                "Select workspace and voice language",
+                "Translates UI controls, Mic speech recognition, and Speaker audio",
+                null,
+                labels,
+                which -> {
+                    if (which >= 0 && which < INDIAN_LANGUAGES.length) {
+                        String code = INDIAN_LANGUAGES[which][0];
+                        evalWorkspaceApp("setLanguage('" + code + "')");
+                    }
+                },
+                null,
+                null);
+    }
+
     private void showServerDialog() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(makeRoundedDrawable("#111728", "#262D42", 16));
+        card.addView(buildDarkDialogHeader(
+                "StockProof server URL",
+                "Use http://127.0.0.1:8780 (via adb reverse) or an https:// host."));
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(14), dp(16), dp(10));
+
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(serverUrl);
+        input.setTextColor(Color.parseColor("#F1F5F9"));
+        input.setHintTextColor(Color.parseColor("#64748B"));
+        input.setBackground(makeRoundedDrawable("#0A0E1A", "#262D42", 8));
         input.setSelection(serverUrl.length());
-        input.setPadding(dp(16), dp(12), dp(16), dp(12));
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        body.addView(input);
+        card.addView(body);
 
-        new AlertDialog.Builder(this)
-                .setTitle("StockProof server URL")
-                .setMessage("Use http://127.0.0.1:8780 (via adb reverse) or an https:// host.")
-                .setView(input)
-                .setPositiveButton("Connect", (dialog, which) -> {
-                    String candidate = input.getText().toString().trim();
-                    if (!isSafeServerUrl(candidate)) {
-                        Toast.makeText(this, "Invalid URL. Only loopback http:// or https:// is allowed.", Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    serverUrl = candidate;
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                            .edit()
-                            .putString(KEY_SERVER_URL, serverUrl)
-                            .apply();
-                    loadWorkspace();
-                })
-                .setNeutralButton("Reset default", (dialog, which) -> {
-                    serverUrl = DEFAULT_SERVER_URL;
-                    getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                            .edit()
-                            .putString(KEY_SERVER_URL, serverUrl)
-                            .apply();
-                    loadWorkspace();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(12), dp(6), dp(12), dp(14));
+
+        Button resetBtn = makeActionButton("Reset default", "#161B2E", "#90CAF9", v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            serverUrl = DEFAULT_SERVER_URL;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SERVER_URL, serverUrl)
+                    .apply();
+            loadWorkspace();
+        });
+        resetBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        Button cancelBtn = makeActionButton("Cancel", "#1D233A", "#CBD5E1", v -> {
+            if (holder[0] != null) holder[0].dismiss();
+        });
+        cancelBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = dp(8);
+        clp.rightMargin = dp(8);
+        cancelBtn.setLayoutParams(clp);
+
+        Button connectBtn = makeActionButton("Connect", "#42A5F5", "#0A0E1A", v -> {
+            String candidate = input.getText().toString().trim();
+            if (!isSafeServerUrl(candidate)) {
+                Toast.makeText(this, "Invalid URL. Only loopback http:// or https:// is allowed.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (holder[0] != null) holder[0].dismiss();
+            serverUrl = candidate;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_SERVER_URL, serverUrl)
+                    .apply();
+            loadWorkspace();
+        });
+        connectBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+
+        footer.addView(resetBtn);
+        footer.addView(cancelBtn);
+        footer.addView(connectBtn);
+        card.addView(footer);
+
+        holder[0] = createDarkShellDialog(card);
+        holder[0].show();
     }
 
     private void showExportsDialog() {
@@ -878,11 +1258,14 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
             }
         }
         if (saved.isEmpty()) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Saved exports")
-                    .setMessage("No exported files yet. Export JSON, CSV, HTML packet, or ZIP bundle from the workspace.")
-                    .setPositiveButton("Close", null)
-                    .show();
+            showThemedListDialog(
+                    "Saved exports",
+                    "No exported files yet. Export JSON, CSV, HTML packet, or ZIP bundle from the workspace.",
+                    null,
+                    new String[]{},
+                    null,
+                    null,
+                    null);
             return;
         }
         String[] labels = new String[saved.size()];
@@ -890,26 +1273,59 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
             File f = saved.get(i);
             labels[i] = f.getName() + " (" + f.length() + " bytes)";
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Saved exports (" + saved.size() + ")")
-                .setItems(labels, (d, idx) -> showSingleExportActions(saved.get(idx)))
-                .setPositiveButton("Close", null)
-                .setNeutralButton("Print page", (d, w) -> requestPrint())
-                .show();
+        showThemedListDialog(
+                "Saved exports (" + saved.size() + ")",
+                "Tap any verified export on this device to share or delete",
+                null,
+                labels,
+                idx -> showSingleExportActions(saved.get(idx)),
+                "Print page",
+                this::requestPrint);
     }
 
     private void showSingleExportActions(File file) {
-        new AlertDialog.Builder(this)
-                .setTitle(file.getName())
-                .setMessage("Size: " + file.length() + " bytes")
-                .setPositiveButton("Share file", (d, w) -> shareExportFile(file))
-                .setNegativeButton("Delete", (d, w) -> {
-                    if (file.delete()) {
-                        Toast.makeText(this, "Deleted " + file.getName(), Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .setNeutralButton("Cancel", null)
-                .show();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(makeRoundedDrawable("#111728", "#262D42", 16));
+        card.addView(buildDarkDialogHeader(file.getName(), "Size: " + file.length() + " bytes"));
+
+        final AlertDialog[] holder = new AlertDialog[1];
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        footer.setPadding(dp(12), dp(14), dp(12), dp(14));
+
+        Button delBtn = makeActionButton("Delete", "#2A151B", "#EF9A9A", v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            if (file.delete()) {
+                Toast.makeText(this, "Deleted " + file.getName(), Toast.LENGTH_SHORT).show();
+            }
+        });
+        delBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+
+        Button cancelBtn = makeActionButton("Cancel", "#1D233A", "#CBD5E1", v -> {
+            if (holder[0] != null) holder[0].dismiss();
+        });
+        cancelBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.leftMargin = dp(8);
+        clp.rightMargin = dp(8);
+        cancelBtn.setLayoutParams(clp);
+
+        Button shareBtn = makeActionButton("Share file", "#42A5F5", "#0A0E1A", v -> {
+            if (holder[0] != null) holder[0].dismiss();
+            shareExportFile(file);
+        });
+        shareBtn.setPadding(dp(14), dp(8), dp(14), dp(8));
+
+        footer.addView(delBtn);
+        footer.addView(cancelBtn);
+        footer.addView(shareBtn);
+        card.addView(footer);
+
+        holder[0] = createDarkShellDialog(card);
+        holder[0].show();
     }
 
     private void shareExportFile(File file) {
@@ -968,6 +1384,19 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
             }
             return;
         }
+        if (requestCode == REQ_VOICE_INPUT) {
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (matches != null && !matches.isEmpty() && matches.get(0) != null && !matches.get(0).trim().isEmpty()) {
+                    deliverVoiceResultToWebView(matches.get(0).trim(), "");
+                } else {
+                    deliverVoiceResultToWebView("", "No speech detected. Speak again or tap a quick-fetch chip.");
+                }
+            } else {
+                deliverVoiceResultToWebView("", "");
+            }
+            return;
+        }
         if (requestCode == REQ_FILE_CHOOSER) {
             if (filePathCallback == null) {
                 return;
@@ -1005,6 +1434,15 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
             }
             return;
         }
+        if (requestCode == REQ_VOICE_PERMISSION) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                launchVoiceRecognizerIntent(pendingVoiceLang);
+            } else {
+                deliverVoiceResultToWebView("", "Microphone permission is required for voice queries, or tap any quick-fetch chip.");
+            }
+            return;
+        }
         if (requestCode == REQ_CAMERA_PERMISSION) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             Toast.makeText(this, granted ? "Camera permission granted." : "Camera permission denied.", Toast.LENGTH_SHORT).show();
@@ -1035,6 +1473,15 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
 
     @Override
     protected void onDestroy() {
+        if (ttsEngine != null) {
+            try {
+                ttsEngine.stop();
+                ttsEngine.shutdown();
+            } catch (Exception ignored) {
+            }
+            ttsEngine = null;
+            ttsReady = false;
+        }
         ioPool.shutdownNow();
         if (webView != null) {
             webView.destroy();
@@ -1151,6 +1598,158 @@ public class MainActivity extends Activity implements StockProofBridge.Host {
                 return;
             }
             launchCameraScanIntent(pendingScanTarget);
+        });
+    }
+
+    @Override
+    public void requestVoiceInput(String langCode) {
+        runOnUiThread(() -> {
+            pendingVoiceLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "en-IN";
+            if (onboardingOverlay != null && onboardingOverlay.getVisibility() == View.VISIBLE) {
+                finishOnboarding();
+            }
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_VOICE_PERMISSION);
+                return;
+            }
+            launchVoiceRecognizerIntent(pendingVoiceLang);
+        });
+    }
+
+    private void launchVoiceRecognizerIntent(String langCode) {
+        try {
+            if (ttsEngine != null) {
+                try {
+                    ttsEngine.stop();
+                } catch (Exception ignored) {
+                }
+            }
+            Intent speech = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE, langCode);
+            speech.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, langCode);
+            speech.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, langCode);
+            speech.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            speech.putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your StockProof question (" + langCode + ")");
+            startActivityForResult(speech, REQ_VOICE_INPUT);
+        } catch (Exception exc) {
+            deliverVoiceResultToWebView("", "Android voice recognizer is unavailable on this device. Tap any quick-fetch chip instead.");
+        }
+    }
+
+    private void deliverVoiceResultToWebView(String transcript, String errorMsg) {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                String js = "if (typeof window.__spOnVoiceResult === 'function') {"
+                        + "window.__spOnVoiceResult("
+                        + org.json.JSONObject.quote(transcript != null ? transcript : "") + ","
+                        + org.json.JSONObject.quote(errorMsg != null ? errorMsg : "") + ");"
+                        + "}";
+                webView.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private void notifyTtsDone() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("if (typeof window.__spOnTtsDone === 'function') { window.__spOnTtsDone(); }", null);
+            }
+        });
+    }
+
+    private void speakWithReadyTts(String clean, String langCode) {
+        if (ttsEngine == null || !ttsReady) {
+            notifyTtsDone();
+            return;
+        }
+        try {
+            String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "en-IN";
+            Locale target = Locale.forLanguageTag(safeLang);
+            int avail = ttsEngine.setLanguage(target);
+            if (avail == TextToSpeech.LANG_MISSING_DATA || avail == TextToSpeech.LANG_NOT_SUPPORTED) {
+                ttsEngine.setLanguage(Locale.forLanguageTag("en-IN"));
+            }
+            ttsEngine.setSpeechRate(0.98f);
+            int res = ttsEngine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "sp_utt_" + System.currentTimeMillis());
+            if (res == TextToSpeech.ERROR) {
+                notifyTtsDone();
+            }
+        } catch (Exception exc) {
+            notifyTtsDone();
+        }
+    }
+
+    @Override
+    public void requestSpeakText(String text, String langCode) {
+        runOnUiThread(() -> {
+            if (text == null || text.trim().isEmpty()) {
+                notifyTtsDone();
+                return;
+            }
+            String clean = text.trim();
+            if (clean.length() > 3200) {
+                clean = clean.substring(0, 3200);
+            }
+            String safeLang = (langCode != null && !langCode.trim().isEmpty()) ? langCode.trim() : "en-IN";
+            if (ttsEngine == null) {
+                pendingTtsText = clean;
+                pendingTtsLang = safeLang;
+                ttsEngine = new TextToSpeech(getApplicationContext(), status -> runOnUiThread(() -> {
+                    if (ttsEngine == null) {
+                        return;
+                    }
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsReady = true;
+                        ttsEngine.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override
+                            public void onStart(String utteranceId) {
+                            }
+
+                            @Override
+                            public void onDone(String utteranceId) {
+                                notifyTtsDone();
+                            }
+
+                            @Override
+                            public void onError(String utteranceId) {
+                                notifyTtsDone();
+                            }
+                        });
+                        if (pendingTtsText != null) {
+                            String queuedText = pendingTtsText;
+                            String queuedLang = pendingTtsLang;
+                            pendingTtsText = null;
+                            speakWithReadyTts(queuedText, queuedLang);
+                        }
+                    } else {
+                        ttsReady = false;
+                        pendingTtsText = null;
+                        notifyTtsDone();
+                    }
+                }));
+                return;
+            }
+            if (!ttsReady) {
+                pendingTtsText = clean;
+                pendingTtsLang = safeLang;
+                return;
+            }
+            speakWithReadyTts(clean, safeLang);
+        });
+    }
+
+    @Override
+    public void requestStopSpeaking() {
+        runOnUiThread(() -> {
+            pendingTtsText = null;
+            if (ttsEngine != null) {
+                try {
+                    ttsEngine.stop();
+                } catch (Exception ignored) {
+                }
+            }
+            notifyTtsDone();
         });
     }
 

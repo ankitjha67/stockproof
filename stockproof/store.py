@@ -21,8 +21,9 @@ from threading import Lock
 from .catalog import ItemMatcher, load_catalog, normalized
 from .documents import DocumentError, KINDS, check_upload, normalize_indic_digits, parse_date, parse_document
 from .gstr2b import validate_gstr2b_upload
+from .rag import build_rag_citations, build_rag_chunks, retrieve_rag
 from .reconcile import reconcile
-from .redact import redact_pii
+from .redact import REDACTION_CATEGORIES, redact_pii
 
 
 SEAL_SCHEMA = 1
@@ -44,7 +45,14 @@ MAX_SHARES_PER_CASE = 20
 MAX_SHARE_HOURS = 720
 MAX_COMMENTS_PER_SHARE = 200
 SHARE_DECISIONS = {"accepted", "queried"}
-CONSENT_PURPOSES = {"claim_evidence_share", "cover_check_signal", "ledger_retention"}
+WORKSPACE_SUBJECT_ID = "0" * 32
+CONSENT_PURPOSES = {"claim_evidence_share", "cover_check_signal", "ledger_retention", "cloud_llm_extraction"}
+CONSENT_PURPOSE_DETAILS = {
+    "claim_evidence_share": "Share a pinned sealed report version with an insurance surveyor via an expiring read-only link.",
+    "cloud_llm_extraction": "Send document scan images and local OCR lines to configured Vision/Text LLM APIs with zero-retention headers for structured extraction only.",
+    "cover_check_signal": "Compute documented stock valuation at invoice unit cost against policy sum insured locally.",
+    "ledger_retention": "Retain weekly purchase and sales records in the local on-device SQLite shop ledger.",
+}
 CONSENT_NOTICE_VERSION = "dpdp-v1"
 MAX_SUM_INSURED = 1_000_000_000
 COST_PATTERN = re.compile(r"^(?:\d{1,7}|\d{1,3}(?:,\d{3}){1,2}|\d{1,2}(?:,\d{2}){1,2},\d{3})(?:\.\d{1,2})?$", re.ASCII)
@@ -52,6 +60,20 @@ COVER_NOTICE = (
     "Evidence-based estimate at documented invoice cost. Review your sum insured "
     "with your insurance broker; this is not insurance advice or a claim valuation."
 )
+HISTORY_MEDIA_TYPES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".pdf": "application/pdf",
+    ".csv": "text/csv",
+    ".txt": "text/plain",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
+
+def _media_meta_for_name(file_name):
+    suffix = PurePath(str(file_name or "")).suffix.lower()
+    return HISTORY_MEDIA_TYPES.get(suffix, "application/octet-stream"), suffix in {".png", ".jpg", ".jpeg"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
@@ -163,7 +185,7 @@ def redact_export(export):
 
     def scrub_source(source):
         if isinstance(source, dict):
-            for key in ("text", "issuer", "document_id"):
+            for key in ("text", "issuer", "document_id", "file"):
                 if isinstance(source.get(key), str):
                     source[key] = redact_pii(source[key])
 
@@ -178,16 +200,36 @@ def redact_export(export):
     for bucket in ("review", "excluded"):
         for entry in masked.get(bucket, []):
             scrub_source(entry.get("source"))
-            if isinstance(entry.get("review_note"), str):
-                entry["review_note"] = redact_pii(entry["review_note"])
+            for key in ("review_note", "reason", "item"):
+                if isinstance(entry.get(key), str):
+                    entry[key] = redact_pii(entry[key])
+    for check_item in masked.get("checklist", []):
+        if isinstance(check_item, dict):
+            for key in ("title", "detail"):
+                if isinstance(check_item.get(key), str):
+                    check_item[key] = redact_pii(check_item[key])
     for doc in masked.get("documents", []):
-        for key in ("issuer", "document_id"):
+        for key in ("issuer", "document_id", "name"):
             if isinstance(doc.get(key), str):
                 doc[key] = redact_pii(doc[key])
         einvoice = doc.get("einvoice")
         if isinstance(einvoice, dict):
             einvoice["seller_gstin"] = "[REDACTED-GSTIN]" if einvoice.get("seller_gstin") else ""
             einvoice["irn"] = "[REDACTED-IRN]" if einvoice.get("irn") else ""
+    seal_block = masked.get("seal")
+    if isinstance(seal_block, dict):
+        if isinstance(seal_block.get("title"), str):
+            seal_block["title"] = redact_pii(seal_block["title"])
+        inputs_block = seal_block.get("inputs")
+        if isinstance(inputs_block, dict):
+            if isinstance(inputs_block.get("catalog"), str):
+                inputs_block["catalog"] = redact_pii(inputs_block["catalog"])
+            for f_item in inputs_block.get("files", []):
+                if isinstance(f_item, dict) and isinstance(f_item.get("name"), str):
+                    f_item["name"] = redact_pii(f_item["name"])
+            g_in = inputs_block.get("gstr2b")
+            if isinstance(g_in, dict) and isinstance(g_in.get("name"), str):
+                g_in["name"] = redact_pii(g_in["name"])
     overrides = (masked.get("seal") or {}).get("inputs", {}).get("overrides")
     if isinstance(overrides, dict):
         for decision in overrides.values():
@@ -200,17 +242,19 @@ def redact_export(export):
                 split["note"] = redact_pii(split["note"])
     gstr2b = masked.get("gstr2b")
     if isinstance(gstr2b, dict):
+        if isinstance(gstr2b.get("file"), str):
+            gstr2b["file"] = redact_pii(gstr2b["file"])
         for bucket in ("matched", "missing_from_uploads"):
             for item in gstr2b.get(bucket, []):
                 if isinstance(item, dict):
                     if item.get("supplier_gstin"):
                         item["supplier_gstin"] = "[REDACTED-GSTIN]"
-                    for key in ("supplier_name", "invoice_number", "uploaded_document_id"):
+                    for key in ("supplier_name", "invoice_number", "uploaded_document_id", "uploaded_file"):
                         if isinstance(item.get(key), str):
                             item[key] = redact_pii(item[key])
         for item in gstr2b.get("missing_from_gstr2b", []):
             if isinstance(item, dict):
-                for key in ("uploaded_document_id", "uploaded_issuer"):
+                for key in ("uploaded_document_id", "uploaded_issuer", "uploaded_file"):
                     if isinstance(item.get(key), str):
                         item[key] = redact_pii(item[key])
     masked["redacted"] = True
@@ -430,8 +474,9 @@ class Vault:
                 db.execute("ALTER TABLE shares ADD COLUMN redact_pii INTEGER NOT NULL DEFAULT 0")
 
     def connect(self):
-        db = sqlite3.connect(self.path, timeout=10)
+        db = sqlite3.connect(self.path, timeout=15)
         db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout = 15000")
         db.execute("PRAGMA foreign_keys = ON")
         db.execute("PRAGMA secure_delete = ON")
         return db
@@ -925,18 +970,33 @@ class Vault:
                 "sealed_at": row["created_at"], "status": json.loads(row["report"])["status"]}
 
     def record_consent(self, subject_id, subject_type, purpose, granted_by=ACTOR):
-        """Record explicit DPDP purpose consent for a case or shop."""
+        """Record explicit DPDP purpose consent for a case, shop or local workspace."""
         check_case_id(subject_id)
-        if subject_type not in {"case", "shop"}:
-            raise DocumentError("Consent subject must be a case or shop.")
+        if subject_type not in {"case", "shop", "workspace"}:
+            raise DocumentError("Consent subject must be a case, shop or workspace.")
+        if subject_type == "workspace" and subject_id != WORKSPACE_SUBJECT_ID:
+            raise DocumentError("Workspace consent must use the local workspace subject ID.")
         if purpose not in CONSENT_PURPOSES:
             raise DocumentError("Unsupported consent purpose.")
         actor = clean_reviewer(granted_by) if granted_by != ACTOR else ACTOR
-        table = "cases" if subject_type == "case" else "shops"
         with self.lock, closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            if not db.execute(f"SELECT 1 FROM {table} WHERE id = ?", (subject_id,)).fetchone():
-                raise CaseNotFound(f"{subject_type.title()} not found.")
+            if subject_type in {"case", "shop"}:
+                table = "cases" if subject_type == "case" else "shops"
+                if not db.execute(f"SELECT 1 FROM {table} WHERE id = ?", (subject_id,)).fetchone():
+                    raise CaseNotFound(f"{subject_type.title()} not found.")
+            existing = db.execute(
+                "SELECT * FROM consents WHERE subject_id = ? AND subject_type = ? AND purpose = ? AND withdrawn_at IS NULL "
+                "ORDER BY granted_at DESC LIMIT 1",
+                (subject_id, subject_type, purpose),
+            ).fetchone()
+            if existing:
+                return {
+                    "id": existing["id"], "subject_id": existing["subject_id"], "subject_type": existing["subject_type"],
+                    "purpose": existing["purpose"], "notice_version": existing["notice_version"],
+                    "granted_by": existing["granted_by"], "granted_at": existing["granted_at"],
+                    "withdrawn_at": None, "state": "active",
+                }
             consent_id = uuid.uuid4().hex
             granted_at = now()
             db.execute(
@@ -948,6 +1008,57 @@ class Vault:
         return {"id": consent_id, "subject_id": subject_id, "subject_type": subject_type, "purpose": purpose,
                 "notice_version": CONSENT_NOTICE_VERSION, "granted_by": actor, "granted_at": granted_at,
                 "withdrawn_at": None, "state": "active"}
+
+    def set_workspace_llm_consent(self, grant):
+        """Explicitly grant or withdraw DPDP purpose consent for external Vision/Text LLM scan extraction."""
+        if not isinstance(grant, bool):
+            raise DocumentError("Specify grant as true or false.")
+        if grant:
+            rec = self.record_consent(WORKSPACE_SUBJECT_ID, "workspace", "cloud_llm_extraction")
+            return {"allowed": True, "state": "granted", "consent": rec}
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            active = db.execute(
+                "SELECT * FROM consents WHERE subject_id = ? AND purpose = 'cloud_llm_extraction' AND withdrawn_at IS NULL "
+                "ORDER BY granted_at DESC LIMIT 1",
+                (WORKSPACE_SUBJECT_ID,),
+            ).fetchone()
+            ts = now()
+            if active:
+                consent_id = active["id"]
+                db.execute("UPDATE consents SET withdrawn_at = ? WHERE id = ?", (ts, consent_id))
+            else:
+                consent_id = uuid.uuid4().hex
+                db.execute(
+                    "INSERT INTO consents VALUES (?,?,?,?,?,?,?,?)",
+                    (consent_id, WORKSPACE_SUBJECT_ID, "workspace", "cloud_llm_extraction",
+                     CONSENT_NOTICE_VERSION, ACTOR, ts, ts),
+                )
+            self.log(db, WORKSPACE_SUBJECT_ID, "consent_withdrawn",
+                     {"consent_id": consent_id, "purpose": "cloud_llm_extraction", "revoked_shares": 0})
+        return {"allowed": False, "state": "withdrawn", "consent_id": consent_id, "withdrawn_at": ts}
+
+    def is_cloud_llm_allowed(self):
+        """Return whether external Vision/Text LLM extraction is permitted under local DPDP consent."""
+        with closing(self.connect()) as db:
+            active = db.execute(
+                "SELECT * FROM consents WHERE subject_id = ? AND purpose = 'cloud_llm_extraction' AND withdrawn_at IS NULL "
+                "ORDER BY granted_at DESC LIMIT 1",
+                (WORKSPACE_SUBJECT_ID,),
+            ).fetchone()
+            if active:
+                return {"allowed": True, "state": "granted", "consent_id": active["id"], "granted_at": active["granted_at"]}
+            latest_withdrawn = db.execute(
+                "SELECT * FROM consents WHERE subject_id = ? AND purpose = 'cloud_llm_extraction' AND withdrawn_at IS NOT NULL "
+                "ORDER BY withdrawn_at DESC LIMIT 1",
+                (WORKSPACE_SUBJECT_ID,),
+            ).fetchone()
+            if latest_withdrawn:
+                return {
+                    "allowed": False, "state": "withdrawn",
+                    "consent_id": latest_withdrawn["id"], "withdrawn_at": latest_withdrawn["withdrawn_at"],
+                }
+        return {"allowed": True, "state": "ready_until_withdrawn", "consent_id": None}
 
     def list_consents(self, subject_id):
         check_case_id(subject_id)
@@ -1142,6 +1253,14 @@ class Vault:
                 src = issue.get("source") or {}
                 if issue.get("id") and isinstance(src.get("text"), str):
                     redacted_excerpts[issue["id"]] = src["text"]
+            for excl in export.get("excluded", []):
+                src = excl.get("source") or {}
+                if excl.get("id") and isinstance(src.get("text"), str):
+                    redacted_excerpts[excl["id"]] = src["text"]
+            comments = [
+                {**c, "reviewer": redact_pii(c["reviewer"]), "comment": redact_pii(c["comment"])}
+                for c in comments
+            ]
         return {
             "share": {"token": share["token"], "version": share["version"], "label": share["label"],
                       "created_at": share["created_at"], "expires_at": share["expires_at"],
@@ -1927,3 +2046,557 @@ class Vault:
                 "created_at": r["created_at"],
             })
         return out
+
+    def get_scan_extraction(self, scan_id):
+        check_case_id(scan_id)
+        with closing(self.connect()) as db:
+            r = db.execute("SELECT * FROM scan_extractions WHERE id = ?", (scan_id,)).fetchone()
+            if not r:
+                raise CaseNotFound("Scan record not found.")
+            blob = db.execute("SELECT data FROM blobs WHERE hash = ?", (r["file_hash"],)).fetchone()
+        ext = json.loads(r["extracted_json"])
+        return {
+            "id": r["id"],
+            "file_hash": r["file_hash"],
+            "file_name": r["file_name"],
+            "document_kind": r["document_kind"],
+            "document_id": r["document_id"],
+            "document_date": r["document_date"],
+            "issuer": r["issuer"],
+            "issuer_gstin": r["issuer_gstin"],
+            "buyer_name": r["buyer_name"],
+            "invoice_total": r["invoice_total"],
+            "provider": r["provider"],
+            "model": r["model"],
+            "item_count": len(ext.get("items") or []),
+            "extracted": ext,
+            "ocr_text": r["ocr_text"],
+            "created_at": r["created_at"],
+            "raw_bytes": bytes(blob["data"]) if blob else b"",
+        }
+
+    def delete_scan_extraction(self, scan_id):
+        check_case_id(scan_id)
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT file_hash FROM scan_extractions WHERE id = ?", (scan_id,)).fetchone()
+            if not row:
+                raise CaseNotFound("Scan record not found.")
+            db.execute("DELETE FROM scan_extractions WHERE id = ?", (scan_id,))
+            self.log(db, scan_id, "scan_deleted", {"file_hash": row["file_hash"]})
+            self._prune_blobs(db)
+        return {"deleted": scan_id}
+
+    def privacy_overview(self):
+        """Return a complete DPDP compliance posture, local storage inventory, consent ledger and share inventory."""
+        current_time = now()
+        db_file = Path(self.path)
+        db_bytes = db_file.stat().st_size if db_file.is_file() else 0
+        health = self.integrity_check()
+        with closing(self.connect()) as db:
+            sec_del = db.execute("PRAGMA secure_delete").fetchone()[0]
+            fk_on = db.execute("PRAGMA foreign_keys").fetchone()[0]
+            n_cases = db.execute("SELECT COUNT(*) FROM cases").fetchone()[0]
+            n_versions = db.execute("SELECT COUNT(*) FROM versions").fetchone()[0]
+            blob_row = db.execute("SELECT COUNT(*) AS cnt, COALESCE(SUM(size), 0) AS bytes FROM blobs").fetchone()
+            n_shops = db.execute("SELECT COUNT(*) FROM shops").fetchone()[0]
+            n_ledger = db.execute("SELECT COUNT(*) FROM ledger_entries").fetchone()[0]
+            n_scans = db.execute("SELECT COUNT(*) FROM scan_extractions").fetchone()[0]
+            latest_ver = db.execute("SELECT seal, number, created_at FROM versions ORDER BY created_at DESC, number DESC LIMIT 1").fetchone()
+
+            case_titles = {r["id"]: r["title"] for r in db.execute("SELECT id, title FROM cases").fetchall()}
+            shop_names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM shops").fetchall()}
+
+            share_rows = db.execute("SELECT * FROM shares ORDER BY created_at DESC, token").fetchall()
+            consent_rows = db.execute("SELECT * FROM consents ORDER BY granted_at DESC, id").fetchall()
+
+        active_shares_by_case = {}
+        shares_out = []
+        n_active_shares = 0
+        n_masked_active = 0
+        for s in share_rows:
+            st = "revoked" if s["revoked_at"] else ("expired" if s["expires_at"] <= current_time else "active")
+            if st == "active":
+                n_active_shares += 1
+                if s["redact_pii"]:
+                    n_masked_active += 1
+                active_shares_by_case[s["case_id"]] = active_shares_by_case.get(s["case_id"], 0) + 1
+            shares_out.append({
+                "token": s["token"],
+                "token_prefix": s["token"][:8],
+                "url": f"/share/{s['token']}",
+                "case_id": s["case_id"],
+                "case_title": case_titles.get(s["case_id"], "Deleted case"),
+                "version": s["version"],
+                "label": s["label"] or "",
+                "state": st,
+                "redact_pii": bool(s["redact_pii"]),
+                "created_at": s["created_at"],
+                "expires_at": s["expires_at"],
+                "revoked_at": s["revoked_at"],
+            })
+
+        consents_out = []
+        n_active_consents = 0
+        n_withdrawn_consents = 0
+        for c in consent_rows:
+            is_active = not bool(c["withdrawn_at"])
+            if is_active:
+                n_active_consents += 1
+            else:
+                n_withdrawn_consents += 1
+            if c["subject_type"] == "workspace":
+                subj_label = "Local device workspace"
+            elif c["subject_type"] == "case":
+                subj_label = case_titles.get(c["subject_id"], f"Case {c['subject_id'][:8]}")
+            else:
+                subj_label = shop_names.get(c["subject_id"], f"Shop {c['subject_id'][:8]}")
+            consents_out.append({
+                "id": c["id"],
+                "subject_id": c["subject_id"],
+                "subject_type": c["subject_type"],
+                "subject_label": subj_label,
+                "purpose": c["purpose"],
+                "purpose_description": CONSENT_PURPOSE_DETAILS.get(c["purpose"], c["purpose"]),
+                "notice_version": c["notice_version"],
+                "granted_by": c["granted_by"],
+                "granted_at": c["granted_at"],
+                "withdrawn_at": c["withdrawn_at"],
+                "state": "active" if is_active else "withdrawn",
+                "active_shares": active_shares_by_case.get(c["subject_id"], 0) if c["purpose"] == "claim_evidence_share" else 0,
+            })
+
+        return {
+            "notice_version": CONSENT_NOTICE_VERSION,
+            "residency": {
+                "mode": "local_device_only",
+                "binding": "127.0.0.1 loopback (Host + Origin CSRF gated)",
+                "cloud_vault_storage": False,
+                "db_file": db_file.name,
+                "db_bytes": db_bytes,
+                "secure_delete_pragma": bool(sec_del),
+                "foreign_keys_pragma": bool(fk_on),
+                "audit_chain_intact": bool(health["ok"]),
+                "audit_entries": health["audit_entries"],
+            },
+            "counts": {
+                "cases": n_cases,
+                "sealed_versions": n_versions,
+                "stored_blobs": blob_row["cnt"],
+                "blob_bytes": blob_row["bytes"],
+                "shops": n_shops,
+                "ledger_entries": n_ledger,
+                "stored_scans": n_scans,
+                "active_shares": n_active_shares,
+                "masked_active_shares": n_masked_active,
+                "inactive_shares": len(share_rows) - n_active_shares,
+                "active_consents": n_active_consents,
+                "withdrawn_consents": n_withdrawn_consents,
+            },
+            "cloud_llm_consent": self.is_cloud_llm_allowed(),
+            "latest_seal": latest_ver["seal"] if latest_ver else None,
+            "consents": consents_out,
+            "shares": shares_out,
+            "redaction_categories": list(REDACTION_CATEGORIES),
+            "purpose_catalog": dict(CONSENT_PURPOSE_DETAILS),
+        }
+
+    def revoke_all_shares_and_withdraw(self):
+        """Atomically withdraw all active sharing consents and revoke all surveyor links across the vault."""
+        ts = now()
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            withdrawn_consents = db.execute(
+                "UPDATE consents SET withdrawn_at = ? WHERE purpose = 'claim_evidence_share' AND withdrawn_at IS NULL",
+                (ts,),
+            ).rowcount
+            revoked_shares = db.execute(
+                "UPDATE shares SET revoked_at = ? WHERE revoked_at IS NULL",
+                (ts,),
+            ).rowcount
+            self.log(db, WORKSPACE_SUBJECT_ID, "privacy_all_shares_revoked", {
+                "revoked_shares": revoked_shares,
+                "withdrawn_consents": withdrawn_consents,
+            })
+        return {"revoked_shares": revoked_shares, "withdrawn_consents": withdrawn_consents, "at": ts}
+
+    def purge_scan_archive(self):
+        """Delete all stored scan extraction records, zero unreferenced scan blobs and compact SQLite pages."""
+        with self.lock, closing(self.connect()) as db:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                blobs_before = db.execute("SELECT COUNT(*) FROM blobs").fetchone()[0]
+                purged_scans = db.execute("DELETE FROM scan_extractions").rowcount
+                self._prune_blobs(db)
+                blobs_after = db.execute("SELECT COUNT(*) FROM blobs").fetchone()[0]
+                pruned_blobs = max(0, blobs_before - blobs_after)
+                self.log(db, WORKSPACE_SUBJECT_ID, "privacy_scans_purged", {
+                    "purged_scans": purged_scans,
+                    "pruned_blobs": pruned_blobs,
+                })
+            db.execute("VACUUM")
+        return {"purged_scans": purged_scans, "pruned_blobs": pruned_blobs}
+
+    def erase_all_local_data(self, confirm_phrase):
+        """Exercise complete on-device Right to Erasure with secure_delete page zeroing and VACUUM compaction."""
+        if not isinstance(confirm_phrase, str) or confirm_phrase.strip() != "ERASE LOCAL VAULT":
+            raise DocumentError('Type exact confirmation "ERASE LOCAL VAULT" to erase all local records.')
+        with self.lock, closing(self.connect()) as db:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                n_cases = db.execute("SELECT COUNT(*) FROM cases").fetchone()[0]
+                n_shops = db.execute("SELECT COUNT(*) FROM shops").fetchone()[0]
+                n_scans = db.execute("SELECT COUNT(*) FROM scan_extractions").fetchone()[0]
+                n_blobs = db.execute("SELECT COUNT(*) FROM blobs").fetchone()[0]
+                n_shares = db.execute("SELECT COUNT(*) FROM shares").fetchone()[0]
+                db.execute("DELETE FROM review_comments")
+                db.execute("DELETE FROM shares")
+                db.execute("DELETE FROM versions")
+                db.execute("DELETE FROM cases")
+                db.execute("DELETE FROM shop_aliases")
+                db.execute("DELETE FROM ledger_entries")
+                db.execute("DELETE FROM shops")
+                db.execute("DELETE FROM scan_extractions")
+                db.execute("DELETE FROM consents")
+                db.execute("DELETE FROM blobs")
+                db.execute("DELETE FROM audit")
+                self.log(db, WORKSPACE_SUBJECT_ID, "vault_erased", {
+                    "cases": n_cases,
+                    "shops": n_shops,
+                    "scans": n_scans,
+                    "shares": n_shares,
+                    "blobs": n_blobs,
+                })
+            db.execute("VACUUM")
+        return {
+            "erased": True,
+            "cases_erased": n_cases,
+            "shops_erased": n_shops,
+            "scans_erased": n_scans,
+            "shares_erased": n_shares,
+            "blobs_erased": n_blobs,
+        }
+
+    def all_history_records(self):
+        """Aggregate all historical invoices, documents, and photos across scans, cases, and shop ledgers."""
+        with self.lock, closing(self.connect()) as db:
+            blob_sizes = {r["hash"]: r["size"] for r in db.execute("SELECT hash, size FROM blobs").fetchall()}
+            case_titles = {r["id"]: r["title"] for r in db.execute("SELECT id, title FROM cases").fetchall()}
+            shop_names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM shops").fetchall()}
+            scan_rows = db.execute("SELECT * FROM scan_extractions ORDER BY created_at DESC").fetchall()
+            ver_rows = db.execute("SELECT * FROM versions ORDER BY created_at ASC, number ASC").fetchall()
+            ledger_rows = db.execute("SELECT * FROM ledger_entries ORDER BY added_at DESC").fetchall()
+
+            by_hash = {}
+
+            def ensure_rec(fhash, fname, kind, seen_at):
+                if fhash not in by_hash:
+                    mtype, is_photo = _media_meta_for_name(fname)
+                    by_hash[fhash] = {
+                        "file_hash": fhash,
+                        "file_name": fname,
+                        "media_type": mtype,
+                        "is_photo": is_photo,
+                        "size_bytes": blob_sizes.get(fhash, 0),
+                        "blob_url": f"/api/history/blob/{fhash}",
+                        "document_kind": kind or "document",
+                        "document_id": "",
+                        "document_date": "",
+                        "issuer": "",
+                        "issuer_gstin": "",
+                        "buyer_name": "",
+                        "invoice_total": None,
+                        "provider": "",
+                        "model": "",
+                        "origins": [],
+                        "origin_types": [],
+                        "refs": [],
+                        "items": [],
+                        "excerpts": [],
+                        "ocr_text": "",
+                        "first_seen_at": seen_at or "",
+                        "last_seen_at": seen_at or "",
+                    }
+                rec = by_hash[fhash]
+                if seen_at:
+                    if not rec["first_seen_at"] or seen_at < rec["first_seen_at"]:
+                        rec["first_seen_at"] = seen_at
+                    if not rec["last_seen_at"] or seen_at > rec["last_seen_at"]:
+                        rec["last_seen_at"] = seen_at
+                if fname and (not rec["file_name"] or rec["file_name"] == "document"):
+                    mtype, is_photo = _media_meta_for_name(fname)
+                    rec["file_name"] = fname
+                    rec["media_type"] = mtype
+                    rec["is_photo"] = is_photo
+                if kind and rec["document_kind"] in {"", "document"}:
+                    rec["document_kind"] = kind
+                return rec
+
+            def add_origin(rec, origin_type, label, ref_obj):
+                if label not in rec["origins"]:
+                    rec["origins"].append(label)
+                if origin_type not in rec["origin_types"]:
+                    rec["origin_types"].append(origin_type)
+                if len(rec["refs"]) < 12:
+                    rec["refs"].append(ref_obj)
+
+            # 1. Camera & AI Scan Extractions
+            for s in scan_rows:
+                fhash = s["file_hash"]
+                if fhash not in blob_sizes:
+                    continue
+                rec = ensure_rec(fhash, s["file_name"], s["document_kind"], s["created_at"])
+                prov_tag = f"{s['provider']}:{s['model']}" if s["provider"] else "OCR"
+                add_origin(rec, "scan", f"Camera/AI Scan ({s['provider'] or 'local'})", {
+                    "type": "scan", "scan_id": s["id"], "at": s["created_at"], "provider": prov_tag,
+                })
+                if s["document_id"] and not rec["document_id"]:
+                    rec["document_id"] = s["document_id"]
+                if s["document_date"] and not rec["document_date"]:
+                    rec["document_date"] = s["document_date"]
+                if s["issuer"] and not rec["issuer"]:
+                    rec["issuer"] = s["issuer"]
+                if s["issuer_gstin"] and not rec["issuer_gstin"]:
+                    rec["issuer_gstin"] = s["issuer_gstin"]
+                if s["buyer_name"] and not rec["buyer_name"]:
+                    rec["buyer_name"] = s["buyer_name"]
+                if s["invoice_total"] is not None and rec["invoice_total"] is None:
+                    rec["invoice_total"] = s["invoice_total"]
+                if s["provider"] and not rec["provider"]:
+                    rec["provider"] = s["provider"]
+                    rec["model"] = s["model"] or ""
+                if s["ocr_text"] and not rec["ocr_text"]:
+                    rec["ocr_text"] = s["ocr_text"]
+                try:
+                    ext = json.loads(s["extracted_json"])
+                except ValueError:
+                    ext = {}
+                if not rec["items"] and isinstance(ext.get("items"), list):
+                    for idx, it in enumerate(ext["items"][:50], start=1):
+                        if isinstance(it, dict):
+                            rec["items"].append({
+                                "line": idx,
+                                "sku": str(it.get("sku") or ""),
+                                "item": str(it.get("item") or ""),
+                                "quantity": str(it.get("quantity") or ""),
+                                "unit": str(it.get("unit") or ""),
+                                "factor": str(it.get("units_per_pack") or ""),
+                                "unit_cost": str(it.get("unit_cost") or ""),
+                                "excerpt": str(it.get("source_excerpt") or ""),
+                            })
+
+            # 2. Sealed Case Versions
+            for v in ver_rows:
+                cid = v["case_id"]
+                ctitle = case_titles.get(cid, f"Case {cid[:8]}")
+                vnum = v["number"]
+                vtime = v["created_at"]
+                try:
+                    inputs = json.loads(v["inputs"])
+                    report = json.loads(v["report"])
+                except ValueError:
+                    continue
+                doc_meta_by_hash = {
+                    d.get("hash"): d
+                    for d in (report.get("documents") or [])
+                    if isinstance(d, dict) and d.get("hash")
+                }
+                items_by_hash = {}
+                excerpts_by_hash = {}
+                dates_by_hash = {}
+                for sk_row in report.get("stock") or []:
+                    if not isinstance(sk_row, dict):
+                        continue
+                    sk_code = str(sk_row.get("sku") or "")
+                    sk_name = str(sk_row.get("name") or "")
+                    for ev in sk_row.get("evidence") or []:
+                        src = ev.get("source") or {}
+                        dh = src.get("document_hash")
+                        if not dh:
+                            continue
+                        items_by_hash.setdefault(dh, []).append({
+                            "line": src.get("line") or 1,
+                            "sku": sk_code,
+                            "item": sk_name,
+                            "quantity": str(ev.get("quantity") or ""),
+                            "unit": str(ev.get("unit") or ""),
+                            "factor": str(ev.get("factor") or ""),
+                            "unit_cost": "",
+                            "excerpt": str(src.get("text") or ""),
+                        })
+                        if src.get("text"):
+                            excerpts_by_hash.setdefault(dh, []).append(str(src["text"]))
+                        if ev.get("date"):
+                            dates_by_hash.setdefault(dh, str(ev["date"]))
+                for bucket in ("review", "excluded"):
+                    for row_item in report.get(bucket) or []:
+                        src = (row_item.get("source") or {}) if isinstance(row_item, dict) else {}
+                        dh = src.get("document_hash")
+                        if dh and src.get("text"):
+                            excerpts_by_hash.setdefault(dh, []).append(str(src["text"]))
+
+                for fin in inputs.get("files") or []:
+                    fhash = fin.get("hash")
+                    if not fhash or fhash not in blob_sizes:
+                        continue
+                    rec = ensure_rec(fhash, fin.get("name") or "document", fin.get("kind") or "document", vtime)
+                    add_origin(rec, "case", f"Case: {ctitle} (v{vnum})", {
+                        "type": "case", "case_id": cid, "case_title": ctitle, "version": vnum, "at": vtime,
+                    })
+                    dmeta = doc_meta_by_hash.get(fhash) or {}
+                    if dmeta.get("document_id") and not rec["document_id"]:
+                        rec["document_id"] = str(dmeta["document_id"])
+                    if dmeta.get("issuer") and not rec["issuer"]:
+                        rec["issuer"] = str(dmeta["issuer"])
+                    einv = dmeta.get("einvoice")
+                    if isinstance(einv, dict) and einv.get("seller_gstin") and not rec["issuer_gstin"]:
+                        rec["issuer_gstin"] = str(einv["seller_gstin"])
+                    if dates_by_hash.get(fhash) and not rec["document_date"]:
+                        rec["document_date"] = dates_by_hash[fhash]
+                    if not rec["items"] and items_by_hash.get(fhash):
+                        rec["items"] = items_by_hash[fhash][:50]
+                    for exc_txt in excerpts_by_hash.get(fhash, []):
+                        if exc_txt not in rec["excerpts"] and len(rec["excerpts"]) < 20:
+                            rec["excerpts"].append(exc_txt)
+
+                gin = inputs.get("gstr2b")
+                if isinstance(gin, dict) and gin.get("hash") in blob_sizes:
+                    ghash = gin["hash"]
+                    rec = ensure_rec(ghash, gin.get("name") or "gstr2b.csv", "gstr2b", vtime)
+                    add_origin(rec, "case", f"Case GSTR-2B: {ctitle} (v{vnum})", {
+                        "type": "case", "case_id": cid, "case_title": ctitle, "version": vnum, "at": vtime,
+                    })
+                    gsum = report.get("gstr2b")
+                    if isinstance(gsum, dict):
+                        for bucket in ("matched", "missing_from_uploads"):
+                            for grow in (gsum.get(bucket) or [])[:25]:
+                                if isinstance(grow, dict):
+                                    line_s = f"{grow.get('invoice_number', '')} {grow.get('supplier_name', '')} {grow.get('supplier_gstin', '')} {grow.get('invoice_date', '')}".strip()
+                                    if line_s and line_s not in rec["excerpts"] and len(rec["excerpts"]) < 25:
+                                        rec["excerpts"].append(line_s)
+
+            # 3. Shop Weekly Ledger Entries
+            for le in ledger_rows:
+                fhash = le["file_hash"]
+                if fhash not in blob_sizes:
+                    continue
+                sname = shop_names.get(le["shop_id"], f"Shop {le['shop_id'][:8]}")
+                rec = ensure_rec(fhash, le["file_name"], le["file_kind"], le["added_at"])
+                add_origin(rec, "ledger", f"Shop Ledger: {sname} ({le['week']})", {
+                    "type": "ledger", "shop_id": le["shop_id"], "shop_name": sname,
+                    "entry_id": le["id"], "week": le["week"], "at": le["added_at"],
+                })
+                if le["document_date"] and not rec["document_date"]:
+                    rec["document_date"] = le["document_date"]
+                suffix = PurePath(le["file_name"]).suffix.lower()
+                if not rec["items"] and suffix in {".csv", ".txt"}:
+                    blob_row = db.execute("SELECT data FROM blobs WHERE hash = ?", (fhash,)).fetchone()
+                    if blob_row:
+                        try:
+                            parsed_doc = parse_document(le["file_name"], le["file_kind"], bytes(blob_row["data"]))
+                            if parsed_doc.reference and not rec["document_id"]:
+                                rec["document_id"] = parsed_doc.reference
+                            if parsed_doc.issuer and not rec["issuer"]:
+                                rec["issuer"] = parsed_doc.issuer
+                            for r_mov in parsed_doc.rows[:50]:
+                                rec["items"].append({
+                                    "line": r_mov.source.line,
+                                    "sku": r_mov.sku,
+                                    "item": r_mov.item,
+                                    "quantity": r_mov.quantity,
+                                    "unit": r_mov.unit,
+                                    "factor": r_mov.factor,
+                                    "unit_cost": r_mov.unit_cost,
+                                    "excerpt": r_mov.source.text,
+                                })
+                                if r_mov.source.text and len(rec["excerpts"]) < 20:
+                                    rec["excerpts"].append(r_mov.source.text)
+                        except DocumentError:
+                            pass
+
+        records = list(by_hash.values())
+        for rec in records:
+            rec["item_count"] = len(rec["items"])
+        records.sort(key=lambda r: (r["last_seen_at"] or "", r["document_date"] or "", r["file_name"]), reverse=True)
+        return records
+
+    def document_history(self, *, query="", kind="", photos_only=False, origin=""):
+        """Return unified invoice & photo timeline, archive statistics, and optional Hybrid RAG filtered results."""
+        all_records = self.all_history_records()
+        all_chunks = build_rag_chunks(all_records)
+        by_kind = {}
+        by_origin = {"case": 0, "ledger": 0, "scan": 0}
+        total_photos = 0
+        total_invoices = 0
+        total_bytes = 0
+        total_items = 0
+        for rec in all_records:
+            dk = rec["document_kind"] or "document"
+            by_kind[dk] = by_kind.get(dk, 0) + 1
+            if dk == "invoice":
+                total_invoices += 1
+            if rec["is_photo"]:
+                total_photos += 1
+            total_bytes += int(rec.get("size_bytes") or 0)
+            total_items += int(rec.get("item_count") or 0)
+            for ot in rec.get("origin_types") or []:
+                if ot in by_origin:
+                    by_origin[ot] += 1
+
+        kind_clean = str(kind or "").strip().lower()
+        origin_clean = str(origin or "").strip().lower()
+        q_clean = str(query or "").strip()
+
+        filtered = [
+            r
+            for r in all_records
+            if (not photos_only or r["is_photo"])
+            and (not kind_clean or r["document_kind"].lower() == kind_clean)
+            and (not origin_clean or origin_clean in (r.get("origin_types") or []))
+        ]
+
+        if q_clean and filtered:
+            sub_chunks = build_rag_chunks(filtered)
+            hits = retrieve_rag(q_clean, sub_chunks, top_k=25)
+            by_hash = {r["file_hash"]: r for r in filtered}
+            cites = build_rag_citations(hits, by_hash)
+            ranked_records = []
+            for cite in cites:
+                rec = dict(by_hash[cite["file_hash"]])
+                rec["rag_score"] = cite["score"]
+                rec["rag_snippets"] = cite["snippets"]
+                rec["matched_terms"] = cite["matched_terms"]
+                ranked_records.append(rec)
+            filtered = ranked_records
+
+        return {
+            "summary": {
+                "total_documents": len(all_records),
+                "total_photos": total_photos,
+                "total_invoices": total_invoices,
+                "total_bytes": total_bytes,
+                "total_items_indexed": total_items,
+                "total_rag_chunks": len(all_chunks),
+                "by_kind": by_kind,
+                "by_origin": by_origin,
+            },
+            "filtered_count": len(filtered),
+            "records": filtered,
+        }
+
+    def get_history_blob(self, file_hash):
+        """Return verified raw binary and unified metadata for an actively referenced historical document or photo."""
+        if not isinstance(file_hash, str) or not HEX64.fullmatch(file_hash):
+            raise CaseNotFound("Historical document or photo not found.")
+        records = self.all_history_records()
+        rec = next((r for r in records if r["file_hash"] == file_hash), None)
+        if rec is None:
+            raise CaseNotFound("Historical document or photo not found.")
+        with self.lock, closing(self.connect()) as db:
+            blob = db.execute("SELECT size, data FROM blobs WHERE hash = ?", (file_hash,)).fetchone()
+        if not blob:
+            raise CaseNotFound("Stored file bytes are unavailable.")
+        raw = bytes(blob["data"])
+        if len(raw) != blob["size"] or hashlib.sha256(raw).hexdigest() != file_hash:
+            raise DocumentError("Stored file failed SHA-256 integrity verification.")
+        return {**rec, "raw_bytes": raw}

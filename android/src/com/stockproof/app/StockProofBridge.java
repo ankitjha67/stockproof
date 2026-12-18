@@ -24,6 +24,9 @@ public class StockProofBridge {
         void requestPrint();
         void requestCameraScan(String target);
         void onOperationProgress(int percent, String stage, String state);
+        void requestVoiceInput(String langCode);
+        void requestSpeakText(String text, String langCode);
+        void requestStopSpeaking();
     }
 
     private final Context context;
@@ -165,6 +168,9 @@ public class StockProofBridge {
             info.put("sdk", Build.VERSION.SDK_INT);
             info.put("model", Build.MODEL);
             info.put("server_url", host.getServerUrl());
+            info.put("voice_tts", true);
+            info.put("voice_stt", true);
+            info.put("languages", 13);
         } catch (Exception ignored) {
         }
         return info.toString();
@@ -183,5 +189,20 @@ public class StockProofBridge {
     @JavascriptInterface
     public void reportProgress(int percent, String stage, String state) {
         host.onOperationProgress(percent, stage != null ? stage : "", state != null ? state : "running");
+    }
+
+    @JavascriptInterface
+    public void startVoiceInput(String langCode) {
+        host.requestVoiceInput(langCode != null ? langCode : "en-IN");
+    }
+
+    @JavascriptInterface
+    public void speakText(String text, String langCode) {
+        host.requestSpeakText(text != null ? text : "", langCode != null ? langCode : "en-IN");
+    }
+
+    @JavascriptInterface
+    public void stopSpeaking() {
+        host.requestStopSpeaking();
     }
 }

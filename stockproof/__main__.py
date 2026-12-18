@@ -16,8 +16,11 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from .documents import DocumentError, MAX_FILE_BYTES, check_upload, detect_document_kind, parse_document
 from .gstr2b import validate_gstr2b_upload
+from .llm_assistant import INDIAN_LANGUAGES, answer_merchant_chat, assist_sku_suggestion
 from .llm_vision import extract_scan_with_llm, llm_status, load_local_dotenv, probe_all_providers
+from .rag import answer_history_rag, build_rag_chunks, build_rag_citations, retrieve_rag
 from .reconcile import reconcile
+from .redact import REDACTION_CATEGORIES, inspect_redaction
 from .store import CaseNotFound, Vault, format_stock_schedule_csv
 
 
@@ -29,12 +32,18 @@ MAX_REQUEST = 115 * 1024 * 1024
 MAX_TOTAL = 80 * 1024 * 1024
 MAX_VERIFY = 4 * 1024 * 1024
 WORKERS = BoundedSemaphore(2)
+# Demo orchestrator state: presenter pushes commands, all app clients poll
+_demo_state = {"view": None, "lang": None, "action": None, "seq": 0}
 CASE_PATH = re.compile(r"/api/cases/([0-9a-f]{32})(?:/(versions)/([1-9]\d{0,2})|/(shares|consents)(?:/([0-9a-f]{32}))?|/(diff|bundle))?")
 SHARE_API_PATH = re.compile(r"/api/shares/([0-9a-f]{32})(?:/(comments|bundle|files)(?:/([0-9a-f]{64}))?)?")
 SHARE_PAGE_PATH = re.compile(r"/share/([0-9a-f]{32})")
 VERIFY_SEAL_PATH = re.compile(r"/verify/([0-9a-fA-F]{1,128})")
 SHOP_PATH = re.compile(r"/api/shops/([0-9a-f]{32})(?:/(documents|aliases|position|cover-check|claim-inputs)(?:/([0-9a-f]{32}))?)?")
+SCAN_PATH = re.compile(r"/api/scans/([0-9a-f]{32})")
+HISTORY_BLOB_PATH = re.compile(r"/api/history/blob/([0-9a-f]{64})")
+HISTORY_ITEM_PATH = re.compile(r"/api/history/item/([0-9a-f]{64})")
 WEB_FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
+             "/i18n.js": ("i18n.js", "text/javascript"),
              "/app.js": ("app.js", "text/javascript"), "/packet.js": ("packet.js", "text/javascript"),
              "/dashboard.js": ("dashboard.js", "text/javascript"), "/surveyor.js": ("surveyor.js", "text/javascript")}
 MEDIA_TYPES = {".csv": "text/csv", ".txt": "text/plain", ".pdf": "application/pdf",
@@ -160,6 +169,24 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(20)
 
+    def _cors_demo(self):
+        origin = self.headers.get("Origin", "")
+        if origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:"):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self):
+        path, _ = self.parsed_path()
+        if path in ("/api/demo-command", "/api/demo-state"):
+            self.send_response(204)
+            self._cors_demo()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        else:
+            self.send_response(405)
+            self.end_headers()
+
     def respond(self, status, value, media_type="application/json", extra_headers=None):
         if not isinstance(value, bytes):
             value = json.dumps(value, ensure_ascii=True).encode("utf-8")
@@ -168,11 +195,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(value)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
         for header, header_val in (extra_headers or {}).items():
             self.send_header(header, header_val)
         self.end_headers()
@@ -212,10 +239,24 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(lambda: self.vault().lookup_seal(match.group(1)))
         elif path == "/api/vault/health":
             self.guarded(lambda: self.vault().integrity_check())
+        elif path == "/api/privacy/overview":
+            self.guarded(lambda: {**self.vault().privacy_overview(), "llm": llm_status()})
+        elif path == "/api/demo-state":
+            self.respond(200, _demo_state, extra_headers={"Access-Control-Allow-Origin": "*"})
+        elif path == "/api/languages":
+            self.guarded(lambda: {"languages": list(INDIAN_LANGUAGES), "default": "en-IN"})
         elif path == "/api/llm/status":
             self.guarded(llm_status)
         elif path == "/api/scans":
             self.guarded(lambda: {"scans": self.vault().list_scan_extractions(), "llm": llm_status()})
+        elif match := SCAN_PATH.fullmatch(path):
+            self.guarded(lambda: self.read_scan_detail(match.group(1)))
+        elif path == "/api/history":
+            self.guarded(lambda: self.read_history(query))
+        elif match := HISTORY_BLOB_PATH.fullmatch(path):
+            self.stream_history_blob(match.group(1), query)
+        elif match := HISTORY_ITEM_PATH.fullmatch(path):
+            self.guarded(lambda: self.read_history_item(match.group(1)))
         elif path == "/api/vault/backup":
             self.download_vault_backup()
         elif path == "/api/broker/summary":
@@ -556,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
             raise DocumentError("Send base64 ZIP bundle content to verify.")
         encoded = payload["content"]
         if len(encoded) > (MAX_TOTAL * 4 // 3) + 4:
-            raise DocumentError("Evidence bundles are limited to 18 MB.")
+            raise DocumentError("Evidence bundles are limited to 80 MB.")
         try:
             return base64.b64decode(encoded, validate=True)
         except (ValueError, binascii.Error) as exc:
@@ -669,7 +710,9 @@ class Handler(BaseHTTPRequestHandler):
             "items": len(local_items),
             "error": local_error,
         }]
-        if payload.get("allow_llm", True) is not False:
+        llm_consent = vault.is_cloud_llm_allowed()
+        consent_blocked = not llm_consent["allowed"]
+        if payload.get("allow_llm", True) is not False and not consent_blocked:
             try:
                 llm_res = extract_scan_with_llm(name, raw, ocr_text=ocr_text)
                 if llm_res is not None:
@@ -708,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
             "detected": detected,
             "llm": llm_status(),
             "llm_error": llm_error,
+            "llm_consent_blocked": consent_blocked,
             "fallback_used": llm_fallback_used,
             "failed_providers": failed_providers,
             "fallback_chain": fallback_chain,
@@ -723,9 +767,286 @@ class Handler(BaseHTTPRequestHandler):
             raise DocumentError("Provider filter must be a string.")
         return probe_all_providers(provider_filter=provider)
 
+    def read_scan_detail(self, scan_id):
+        rec = dict(self.vault().get_scan_extraction(scan_id))
+        raw = rec.pop("raw_bytes", b"")
+        rec["content"] = base64.b64encode(raw).decode("ascii") if raw else ""
+        return {"scan": rec}
+
+    def read_history(self, query=None):
+        q = query or {}
+        search_q = str((q.get("q") or [""])[0])[:300]
+        kind = str((q.get("kind") or [""])[0])[:32]
+        origin = str((q.get("origin") or [""])[0])[:32]
+        photos_only = str((q.get("photos_only") or [""])[0]).lower() in {"1", "true", "yes"}
+        return self.vault().document_history(query=search_q, kind=kind, photos_only=photos_only, origin=origin)
+
+    def read_history_item(self, file_hash):
+        rec = dict(self.vault().get_history_blob(file_hash))
+        raw = rec.pop("raw_bytes", b"")
+        rec["content"] = base64.b64encode(raw).decode("ascii") if raw else ""
+        return {"item": rec}
+
+    def stream_history_blob(self, file_hash, query=None):
+        if not self.local():
+            return
+        try:
+            rec = self.vault().get_history_blob(file_hash)
+            raw = rec["raw_bytes"]
+            mtype = rec["media_type"]
+            as_download = str(((query or {}).get("download") or [""])[0]).lower() in {"1", "true", "yes"}
+            disp = content_disposition(rec["file_name"]) if as_download else f"inline; filename=\"{Path(rec['file_name']).name}\""
+            self.respond(
+                200,
+                raw,
+                mtype,
+                {"Content-Disposition": disp, "X-StockProof-SHA256": file_hash},
+            )
+        except CaseNotFound as exc:
+            self.respond(404, {"error": str(exc)})
+        except DocumentError as exc:
+            self.respond(400, {"error": str(exc)})
+        except sqlite3.Error:
+            self.respond(503, {"error": "The case vault is unavailable. Retry, and keep your original documents."})
+
+    def redact_preview_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
+            raise DocumentError("Provide plain text up to 20,000 characters to test PII redaction.")
+        sample = payload["text"]
+        if len(sample) > 20_000:
+            raise DocumentError("Redaction preview text must be 20,000 characters or fewer.")
+        report = inspect_redaction(sample)
+        return {**report, "categories": list(REDACTION_CATEGORIES)}
+
+    def set_llm_consent_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict) or not isinstance(payload.get("grant"), bool):
+            raise DocumentError("Send {\"grant\": true} or {\"grant\": false} to update external LLM consent.")
+        return self.vault().set_workspace_llm_consent(payload["grant"])
+
+    def withdraw_any_consent_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if (not isinstance(payload, dict)
+                or not isinstance(payload.get("subject_id"), str)
+                or not isinstance(payload.get("consent_id"), str)):
+            raise DocumentError("Provide subject_id and consent_id to withdraw consent.")
+        return self.vault().withdraw_consent(payload["subject_id"], payload["consent_id"])
+
+    def erase_all_privacy_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a JSON confirmation request.")
+        return self.vault().erase_all_local_data(payload.get("confirm", ""))
+
+    def _build_assistant_snapshot(self, client_report=None, active_title="", extra=None):
+        snapshot = {"active_case_title": str(active_title or "")[:120]}
+        if isinstance(client_report, dict):
+            compact_stock = []
+            for row in (client_report.get("stock") or [])[:50]:
+                if not isinstance(row, dict):
+                    continue
+                compact_stock.append({
+                    "sku": row.get("sku"),
+                    "name": row.get("name"),
+                    "base_unit": row.get("base_unit"),
+                    "opening": row.get("opening"),
+                    "purchases": row.get("purchases"),
+                    "sales": row.get("sales"),
+                    "returns": row.get("returns"),
+                    "net": row.get("net"),
+                    "balance": row.get("balance"),
+                    "salvage": row.get("salvage"),
+                })
+            compact_review = [
+                {
+                    "item": r.get("item") or r.get("sku") or "",
+                    "reason": r.get("reason") or "",
+                    "resolution": r.get("resolution") or "",
+                    "file": (r.get("source") or {}).get("file") or "",
+                }
+                for r in (client_report.get("review") or [])[:25]
+                if isinstance(r, dict)
+            ]
+            snapshot["report"] = {
+                "status": client_report.get("status"),
+                "start": client_report.get("start"),
+                "end": client_report.get("end"),
+                "coverage_attested": client_report.get("coverage_attested"),
+                "counted_rows": client_report.get("counted_rows"),
+                "stock": compact_stock,
+                "review": compact_review,
+                "excluded_count": len(client_report.get("excluded") or []),
+                "checklist": (client_report.get("checklist") or [])[:12],
+                "gstr2b": (
+                    {
+                        "file": client_report["gstr2b"].get("file"),
+                        "matched_count": client_report["gstr2b"].get("matched_count"),
+                        "missing_from_uploads_count": client_report["gstr2b"].get("missing_from_uploads_count"),
+                        "missing_from_gstr2b_count": client_report["gstr2b"].get("missing_from_gstr2b_count"),
+                        "missing_from_uploads": (client_report["gstr2b"].get("missing_from_uploads") or [])[:10],
+                    }
+                    if isinstance(client_report.get("gstr2b"), dict)
+                    else None
+                ),
+            }
+        vault = getattr(self.server, "vault", None)
+        if vault is not None:
+            snapshot["cases"] = [
+                {
+                    "id": c["id"][:12],
+                    "title": c["title"],
+                    "status": c["status"],
+                    "versions": c["versions"],
+                    "start": c["start"],
+                    "end": c["end"],
+                }
+                for c in vault.list()[:20]
+            ]
+            snapshot["scans"] = [
+                {
+                    "file_name": s["file_name"],
+                    "document_kind": s["document_kind"],
+                    "document_id": s["document_id"],
+                    "document_date": s["document_date"],
+                    "issuer": s["issuer"],
+                    "invoice_total": s["invoice_total"],
+                    "item_count": s["item_count"],
+                    "provider": s["provider"],
+                }
+                for s in vault.list_scan_extractions(limit=20)
+            ]
+            snapshot["broker"] = vault.broker_summary()
+            priv = vault.privacy_overview()
+            snapshot["privacy_counts"] = priv["counts"]
+        if isinstance(extra, dict):
+            snapshot["focus_context"] = extra
+        return snapshot
+
+    def llm_chat_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a JSON chat request.")
+        vault = getattr(self.server, "vault", None)
+        consent_ok = vault.is_cloud_llm_allowed()["allowed"] if vault is not None else True
+        allow_llm = (payload.get("allow_llm", True) is not False) and consent_ok
+        snapshot = self._build_assistant_snapshot(
+            client_report=payload.get("report"),
+            active_title=payload.get("active_case_title", ""),
+            extra=payload.get("extra"),
+        )
+        rag_citations = []
+        question_str = str(payload.get("question") or "")
+        if vault is not None and question_str.strip():
+            hist_records = vault.all_history_records()
+            if hist_records:
+                chunks = build_rag_chunks(hist_records)
+                hits = retrieve_rag(question_str, chunks, top_k=6)
+                by_hash = {r["file_hash"]: r for r in hist_records}
+                rag_citations = build_rag_citations(hits, by_hash)[:4]
+                if rag_citations:
+                    snapshot["rag_citations"] = [
+                        {
+                            "file_name": c["file_name"],
+                            "is_photo": c["is_photo"],
+                            "document_kind": c["document_kind"],
+                            "document_id": c["document_id"],
+                            "document_date": c["document_date"],
+                            "issuer": c["issuer"],
+                            "invoice_total": c["invoice_total"],
+                            "origins": c["origins"],
+                            "snippets": c["snippets"][:2],
+                        }
+                        for c in rag_citations
+                    ]
+        res = answer_merchant_chat(
+            question_str,
+            snapshot,
+            lang_code=payload.get("language", "en-IN"),
+            history=payload.get("history"),
+            allow_llm=allow_llm,
+        )
+        res["citations"] = rag_citations
+        res["llm_consent_blocked"] = not consent_ok
+        return res
+
+    def rag_query_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict):
+            raise DocumentError("Send a JSON RAG query request.")
+        vault = self.vault()
+        consent_ok = vault.is_cloud_llm_allowed()["allowed"]
+        allow_llm = (payload.get("allow_llm", True) is not False) and consent_ok
+        records = vault.all_history_records()
+        res = answer_history_rag(
+            payload.get("question", ""),
+            records,
+            lang_code=payload.get("language", "en-IN"),
+            kind_filter=str(payload.get("kind") or "")[:32],
+            photos_only=bool(payload.get("photos_only", False)),
+            top_k=max(1, min(int(payload.get("top_k", 8) or 8), 20)),
+            allow_llm=allow_llm,
+        )
+        res["llm_consent_blocked"] = not consent_ok
+        return res
+
+    def llm_assist_handler(self):
+        payload = self.body(MAX_VERIFY)
+        if not isinstance(payload, dict) or not isinstance(payload.get("mode"), str):
+            raise DocumentError("Specify an AI assist mode.")
+        mode = payload["mode"].strip()
+        lang = payload.get("language", "en-IN")
+        vault = getattr(self.server, "vault", None)
+        consent_ok = vault.is_cloud_llm_allowed()["allowed"] if vault is not None else True
+        allow_llm = (payload.get("allow_llm", True) is not False) and consent_ok
+
+        if mode == "suggest_sku":
+            res = assist_sku_suggestion(
+                payload.get("review_item"),
+                payload.get("catalog_products"),
+                lang_code=lang,
+                allow_llm=allow_llm,
+            )
+            res["llm_consent_blocked"] = not consent_ok
+            return res
+
+        prompts = {
+            "explain_report": "Give a clear, complete summary of the current stock reconciliation report, including every product balance, any held items needing review, and any GSTR-2B or readiness checks.",
+            "explain_sku": f"Explain step by step how the stock balance for SKU {str(payload.get('sku') or '')[:48]} was calculated from opening stock, purchases, sales, and supplier returns.",
+            "explain_cover": "Explain the shop stock ledger position, documented stock value at invoice cost versus policy sum insured, underinsurance or valuation gaps, and missing weekly records.",
+            "summarize_scans": "Summarize all stored camera and document scans in the archive, including suppliers, invoice numbers, dates, item counts, and totals.",
+        }
+        if mode not in prompts:
+            raise DocumentError("Unsupported AI assist mode.")
+        snapshot = self._build_assistant_snapshot(
+            client_report=payload.get("report"),
+            active_title=payload.get("active_case_title", ""),
+            extra=payload.get("extra"),
+        )
+        res = answer_merchant_chat(
+            prompts[mode],
+            snapshot,
+            lang_code=lang,
+            allow_llm=allow_llm,
+        )
+        res["mode"] = mode
+        res["llm_consent_blocked"] = not consent_ok
+        return res
+
     def do_POST(self):
+        global _demo_state
         path, _ = self.parsed_path()
-        if path == "/api/reconcile":
+        if path == "/api/demo-command":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length)
+                body = json.loads(raw)
+                _demo_state = {**_demo_state, **body, "seq": _demo_state["seq"] + 1}
+                self.respond(200, _demo_state, extra_headers={"Access-Control-Allow-Origin": "*"})
+            except Exception as exc:
+                self.respond(400, {"error": str(exc)}, extra_headers={"Access-Control-Allow-Origin": "*"})
+            return
+        elif path == "/api/reconcile":
             self.guarded(lambda: decode_request(self.body(MAX_REQUEST)), heavy=True)
         elif path == "/api/detect-kind":
             self.detect_kind_route()
@@ -733,6 +1054,24 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(self.ingest_scan_handler, heavy=True)
         elif path == "/api/llm/probe":
             self.guarded(self.probe_llm_handler, heavy=True)
+        elif path == "/api/llm/chat":
+            self.guarded(self.llm_chat_handler, heavy=True)
+        elif path == "/api/llm/assist":
+            self.guarded(self.llm_assist_handler, heavy=True)
+        elif path == "/api/rag/query":
+            self.guarded(self.rag_query_handler, heavy=True)
+        elif path == "/api/privacy/redact-preview":
+            self.guarded(self.redact_preview_handler)
+        elif path == "/api/privacy/llm-consent":
+            self.guarded(self.set_llm_consent_handler)
+        elif path == "/api/privacy/withdraw-consent":
+            self.guarded(self.withdraw_any_consent_handler)
+        elif path == "/api/privacy/revoke-all-shares":
+            self.guarded(lambda: self.vault().revoke_all_shares_and_withdraw())
+        elif path == "/api/privacy/purge-scans":
+            self.guarded(lambda: self.vault().purge_scan_archive(), heavy=True)
+        elif path == "/api/privacy/erase-all":
+            self.guarded(self.erase_all_privacy_handler, heavy=True)
         elif path == "/api/cases":
             self.guarded(self.save_case, heavy=True)
         elif match := CASE_PATH.fullmatch(path):
@@ -796,6 +1135,10 @@ class Handler(BaseHTTPRequestHandler):
             if action == "aliases" and sub_id is not None:
                 self.guarded(lambda: self.vault().delete_shop_alias(shop_id, sub_id) or {"deleted": sub_id})
                 return
+        scan_match = SCAN_PATH.fullmatch(path)
+        if scan_match:
+            self.guarded(lambda: self.vault().delete_scan_extraction(scan_match.group(1)))
+            return
         self.respond(404, {"error": "Page not found."})
 
 

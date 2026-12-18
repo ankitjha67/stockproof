@@ -31,7 +31,7 @@ EVAL_DIR = ROOT / "tests" / "eval_set"
 def test_engine_does_not_import_web_or_storage():
     """Architecture rule 8.1: engine modules import neither store, sqlite3 nor http."""
     forbidden = {"store", "sqlite3", "http"}
-    for module_name in ("documents.py", "catalog.py", "reconcile.py", "redact.py", "readers.py", "gstr2b.py", "llm_vision.py"):
+    for module_name in ("documents.py", "catalog.py", "reconcile.py", "redact.py", "readers.py", "gstr2b.py", "llm_vision.py", "llm_assistant.py", "rag.py"):
         tree = ast.parse((ROOT / "stockproof" / module_name).read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):

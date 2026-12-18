@@ -321,3 +321,77 @@ def test_all_configured_providers_act_as_mutual_round_robin_fallbacks(tmp_path, 
     assert attempted == [("nvidia", "nvidia-vis-1"), ("groq", "groq-vis-1"), ("gemini", "gemini-vis-1")]
 
 
+def test_scan_archive_detail_and_delete_endpoints_with_blob_gc(tmp_path):
+    import base64
+    from contextlib import closing
+    from http.client import HTTPConnection
+    from pathlib import Path
+    from threading import Thread
+
+    from stockproof.__main__ import Handler, StockProofServer
+    from stockproof.store import Vault
+
+    db_path = tmp_path / "vault.sqlite3"
+    vault = Vault(db_path)
+    png_bytes = (Path(__file__).resolve().parents[1] / "stockproof" / "fixtures" / "supplier-return.png").read_bytes()
+    b64_png = base64.b64encode(png_bytes).decode("ascii")
+
+    server = StockProofServer(("127.0.0.1", 0), Handler)
+    server.vault = vault
+    port = server.server_port
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        conn = HTTPConnection("127.0.0.1", port, timeout=30)
+        # 1. Ingest scan with allow_llm=False (local two-pass RapidOCR)
+        body = json.dumps({"name": "supplier-return.png", "content": b64_png, "allow_llm": False}).encode("utf-8")
+        conn.request("POST", "/api/scans", body=body, headers={"Content-Type": "application/json", "Host": f"127.0.0.1:{port}"})
+        resp = conn.getresponse()
+        assert resp.status == 200
+        created = json.loads(resp.read())["scan"]
+        scan_id = created["id"]
+
+        # 2. Foreign origin blocked on GET /api/scans/{id} and DELETE /api/scans/{id}
+        conn.request("GET", f"/api/scans/{scan_id}", headers={"Host": f"127.0.0.1:{port}", "Origin": "http://evil.example"})
+        r_forbid = conn.getresponse()
+        r_forbid.read()
+        assert r_forbid.status == 403
+
+        conn.request("DELETE", f"/api/scans/{scan_id}", headers={"Host": f"127.0.0.1:{port}", "Origin": "http://evil.example"})
+        r_del_forbid = conn.getresponse()
+        r_del_forbid.read()
+        assert r_del_forbid.status == 403
+
+        # 3. GET /api/scans/{id} returns full metadata, OCR lines, and exact base64 binary
+        conn.request("GET", f"/api/scans/{scan_id}", headers={"Host": f"127.0.0.1:{port}"})
+        r_detail = conn.getresponse()
+        assert r_detail.status == 200
+        detail = json.loads(r_detail.read())["scan"]
+        assert detail["id"] == scan_id
+        assert detail["file_name"] == "supplier-return.png"
+        assert detail["document_kind"] == "return"
+        assert base64.b64decode(detail["content"]) == png_bytes
+
+        # 4. DELETE /api/scans/{id} removes record, prunes unreferenced blob, and logs scan_deleted
+        conn.request("DELETE", f"/api/scans/{scan_id}", headers={"Host": f"127.0.0.1:{port}"})
+        r_del = conn.getresponse()
+        assert r_del.status == 200
+        assert json.loads(r_del.read())["deleted"] == scan_id
+
+        # Unknown / already-deleted scan returns 404
+        conn.request("GET", f"/api/scans/{scan_id}", headers={"Host": f"127.0.0.1:{port}"})
+        r_gone = conn.getresponse()
+        r_gone.read()
+        assert r_gone.status == 404
+
+        with closing(vault.connect()) as db:
+            rem_blobs = db.execute("SELECT COUNT(*) AS n FROM blobs WHERE hash = ?", (created["file_hash"],)).fetchone()["n"]
+            assert rem_blobs == 0
+        assert vault.integrity_check()["ok"] is True
+        conn.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+
