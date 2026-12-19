@@ -246,6 +246,17 @@ The bundled sample is synthetic. Its tea balance is 60 packs. The source chain i
 - Created `submission/judges-brief.md` with 7 verified Q&A sections for the finale presentation.
 - Verified on OnePlus 9 via ADB and Chromium browser: 22 archived records visible in History tab, all filters functional, SVG mic icons correct, full i18n coverage confirmed.
 
+## PRD 3.4 increment, 19 December 2026
+
+- Fixed AI Chat Close button for Android WebView compatibility (`stockproof/web/index.html` replacing `<form method="dialog">` with JS click handler, `stockproof/web/app.js` adding `#chat-close-btn` event listener). Committed as `c24c908`.
+- Added three-layer AI chat guardrails in `stockproof/llm_assistant.py` (committed as `d02c50f`):
+  - Input filtering (`_check_chat_guardrails`): 15 compiled jailbreak regex patterns (`_JAILBREAK_PATTERNS`) covering prompt injection, role override (DAN/developer mode), system prompt extraction, Paytm/org secrets probing, and hacking/exploit requests. Sensitive keyword detection (`_SENSITIVE_KEYWORDS`) for Paytm, API keys, tokens, passwords, MNPI and confidential data with StockProof-context allowthrough. Off-topic blocking (`_OFFTOPIC_PATTERNS`) for creative writing, general knowledge, and crypto/trading.
+  - Output sanitization (`_sanitize_llm_output`): strips NVAPI keys, `sk-` keys, `ghp_` tokens, JWTs, password/token assignments and Paytm internal references from LLM responses.
+  - System prompt hardening: strict scope rule (only StockProof user data), jailbreak resistance clause, prohibition on discussing API keys/secrets/Paytm internals/system prompt/off-topic subjects.
+  - History sanitization: blocked user turns in `clean_history` replaced with `[blocked input]`.
+  - Blocked requests return `provider: "guardrail"`, `model: "StockProof-Safety-Filter"`, `blocked: True`.
+- Verified via API: 8/8 attack vectors blocked (jailbreak, DAN mode, system prompt extraction, Paytm secrets, MNPI, hacking, creative writing, crypto trading), 3/3 legitimate queries passed (stock balance, filing claim, Hindi greeting). Mobile verification on OnePlus 9 (`LE2111`) via ADB confirmed AI Chat dialog opens, Close button works and queries answered correctly. All 187 existing pytest tests pass.
+
 ## Current boundaries
 
 The prototype handles one location, calendar-day cutoff, whole quantities and the documented file columns. Arbitrary document layouts, mixed-script OCR, scanned handwriting, in-day loss timing, authentication and insurer integration need separate validation. The vault is single-user and unencrypted, its actor is a fixed local value, and its seal is an unkeyed hash that depends on the vault lookup. Report status describes the available evidence and does not speak to insurance coverage or claim amount.
