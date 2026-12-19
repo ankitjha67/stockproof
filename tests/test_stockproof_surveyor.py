@@ -135,7 +135,7 @@ def test_http_surveyor_shares_comments_and_verify_registry(server):
     assert call(root, "/verify/" + "a" * 64)["registered"] is False
 
     # Create share link
-    share = call(root, f"/api/cases/{case_id}/shares", {"label": "Panel Surveyor", "expires_hours": 12})
+    share = call(root, f"/api/cases/{case_id}/shares", {"label": "Panel Surveyor", "expires_hours": 12, "consent_confirmed": True})
     token = share["token"]
     shares = call(root, f"/api/cases/{case_id}/shares")["shares"]
     assert len(shares) == 1 and shares[0]["state"] == "active"

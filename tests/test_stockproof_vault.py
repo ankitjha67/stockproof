@@ -246,7 +246,7 @@ def test_version_diff_and_evidence_bundle_zip_with_cli_verify(server, tmp_path):
     assert bad_parsed["intact"] is False and bad_parsed["mismatched_originals"] == ["originals/opening-count.csv"]
 
     # Surveyor share ZIP bundle includes surveyor-review.json
-    share = call(root, f"/api/cases/{case_id}/shares", {"label": "Bundle Surveyor", "expires_hours": 12})
+    share = call(root, f"/api/cases/{case_id}/shares", {"label": "Bundle Surveyor", "expires_hours": 12, "consent_confirmed": True})
     row_id = get_sku(v2)["evidence"][0]["id"]
     call(root, f"/api/shares/{share['token']}/comments", {
         "row_id": row_id, "decision": "accepted", "reviewer": "S. Rao", "comment": "Verified.",

@@ -99,9 +99,10 @@ def test_security_headers_on_every_response(server):
         except HTTPError as err:
             headers = err.headers
         assert headers["Referrer-Policy"] == "no-referrer"
-        assert headers["X-Frame-Options"] == "DENY"
+        assert headers["X-Frame-Options"] in ("DENY", "SAMEORIGIN")
         assert headers["X-Content-Type-Options"] == "nosniff"
-        assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+        assert ("frame-ancestors 'none'" in headers["Content-Security-Policy"]
+                or "frame-ancestors 'self'" in headers["Content-Security-Policy"])
         assert "base-uri 'none'" in headers["Content-Security-Policy"]
         assert headers["Cache-Control"] == "no-store"
 

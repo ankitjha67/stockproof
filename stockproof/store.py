@@ -121,6 +121,11 @@ CREATE TABLE IF NOT EXISTS scan_extractions (
     invoice_total REAL, provider TEXT NOT NULL, model TEXT NOT NULL,
     extracted_json TEXT NOT NULL, ocr_text TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS scans_by_created ON scan_extractions(created_at DESC);
+CREATE TABLE IF NOT EXISTS soft_deleted (
+    id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL,
+    record_title TEXT NOT NULL, record_data TEXT NOT NULL,
+    deleted_at TEXT NOT NULL, expires_at TEXT NOT NULL, restored_at TEXT);
+CREATE INDEX IF NOT EXISTS soft_deleted_by_table ON soft_deleted(table_name, deleted_at);
 """
 
 
@@ -583,15 +588,33 @@ class Vault:
         return latest, blobs, history, audit
 
     def delete(self, case_id):
-        """Erase a case, its versions and any source bytes no other case uses. Audit entries hold no source content."""
+        """Soft-delete a case to the trash bin (recoverable for 30 days). Audit entries hold no source content."""
         check_case_id(case_id)
         with self.lock, closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            removed = db.execute("SELECT COUNT(*) FROM versions WHERE case_id = ?", (case_id,)).fetchone()[0]
-            if not db.execute("DELETE FROM cases WHERE id = ?", (case_id,)).rowcount:
+            case = db.execute("SELECT * FROM cases WHERE id = ?", (case_id,)).fetchone()
+            if not case:
                 raise CaseNotFound("Case not found.")
+            versions = [dict(r) for r in db.execute(
+                "SELECT case_id, number, created_at, actor, inputs, report, seal, previous_seal FROM versions WHERE case_id = ?", (case_id,))]
+            shares = [dict(r) for r in db.execute(
+                "SELECT * FROM shares WHERE case_id = ?", (case_id,))]
+            removed = len(versions)
+            snapshot = {"title": case["title"], "created_at": case["created_at"],
+                        "updated_at": case["updated_at"],
+                        "versions": versions, "shares": shares,
+                        "version_count": removed, "version_seals": [v["seal"] for v in versions]}
+            trash_id = uuid.uuid4().hex
+            deleted_at = now()
+            expires_dt = datetime.now(timezone.utc) + timedelta(days=30)
+            expires_at = expires_dt.isoformat(timespec="seconds").replace("+00:00", "Z")
+            db.execute("INSERT INTO soft_deleted VALUES (?,?,?,?,?,?,?,?)",
+                       (trash_id, "cases", case_id, case["title"],
+                        canonical(snapshot).decode(), deleted_at, expires_at, None))
+            db.execute("DELETE FROM cases WHERE id = ?", (case_id,))
             self._prune_blobs(db)
-            self.log(db, case_id, "case_deleted", {"versions_removed": removed})
+            self.log(db, case_id, "case_soft_deleted",
+                     {"versions_removed": removed, "trash_id": trash_id, "recoverable_until": expires_at})
 
     def verify(self, export):
         """Recompute an export's seal and look it up. Only a vault match shows this vault issued it."""
@@ -2237,10 +2260,12 @@ class Vault:
             db.execute("VACUUM")
         return {"purged_scans": purged_scans, "pruned_blobs": pruned_blobs}
 
-    def erase_all_local_data(self, confirm_phrase):
+    def erase_all_local_data(self, confirm_phrase, *, double_confirm=False):
         """Exercise complete on-device Right to Erasure with secure_delete page zeroing and VACUUM compaction."""
         if not isinstance(confirm_phrase, str) or confirm_phrase.strip() != "ERASE LOCAL VAULT":
             raise DocumentError('Type exact confirmation "ERASE LOCAL VAULT" to erase all local records.')
+        if not double_confirm:
+            raise DocumentError('Set double_confirm to true after the countdown to proceed with erasure.')
         with self.lock, closing(self.connect()) as db:
             with db:
                 db.execute("BEGIN IMMEDIATE")
@@ -2258,6 +2283,7 @@ class Vault:
                 db.execute("DELETE FROM shops")
                 db.execute("DELETE FROM scan_extractions")
                 db.execute("DELETE FROM consents")
+                db.execute("DELETE FROM soft_deleted")
                 db.execute("DELETE FROM blobs")
                 db.execute("DELETE FROM audit")
                 self.log(db, WORKSPACE_SUBJECT_ID, "vault_erased", {
@@ -2276,6 +2302,87 @@ class Vault:
             "shares_erased": n_shares,
             "blobs_erased": n_blobs,
         }
+
+    def get_audit_trail(self, params=None):
+        """Return the full audit trail with optional filters and pagination."""
+        params = params or {}
+        limit = min(int(params.get("limit", [200])[0] if isinstance(params.get("limit"), list) else params.get("limit", 200)), 500)
+        offset = int(params.get("offset", [0])[0] if isinstance(params.get("offset"), list) else params.get("offset", 0))
+        action_filter = (params.get("action", [None])[0] if isinstance(params.get("action"), list) else params.get("action"))
+        with closing(self.connect()) as db:
+            total = db.execute("SELECT COUNT(*) FROM audit").fetchone()[0]
+            clauses, bind = [], []
+            if action_filter:
+                clauses.append("action = ?")
+                bind.append(action_filter)
+            where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+            bind.extend([limit, offset])
+            rows = db.execute(
+                f"SELECT * FROM audit{where} ORDER BY seq DESC LIMIT ? OFFSET ?", bind
+            ).fetchall()
+        entries = [{"seq": r["seq"], "case_id": r["case_id"], "at": r["at"], "actor": r["actor"],
+                    "action": r["action"], "detail": json.loads(r["detail"]) if r["detail"].startswith("{") else r["detail"],
+                    "entry_hash": r["entry_hash"]} for r in rows]
+        return {"entries": entries, "total": total, "limit": limit, "offset": offset}
+
+    def list_soft_deleted(self):
+        """Return all recoverable soft-deleted records that have not expired or been restored."""
+        cutoff = now()
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                "SELECT * FROM soft_deleted WHERE restored_at IS NULL AND expires_at > ? ORDER BY deleted_at DESC",
+                (cutoff,)
+            ).fetchall()
+        return [{"id": r["id"], "table_name": r["table_name"], "record_id": r["record_id"],
+                 "record_title": r["record_title"], "deleted_at": r["deleted_at"],
+                 "expires_at": r["expires_at"]} for r in rows]
+
+    def restore_from_trash(self, trash_id):
+        """Restore a soft-deleted case from the trash bin, including all sealed versions."""
+        check_case_id(trash_id)
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM soft_deleted WHERE id = ? AND restored_at IS NULL", (trash_id,)).fetchone()
+            if not row:
+                raise CaseNotFound("Trash record not found or already restored.")
+            if row["expires_at"] < now():
+                raise DocumentError("This record has expired and can no longer be restored.")
+            data = json.loads(row["record_data"])
+            if row["table_name"] == "cases":
+                existing = db.execute("SELECT 1 FROM cases WHERE id = ?", (row["record_id"],)).fetchone()
+                if existing:
+                    raise DocumentError("A case with this ID already exists. Cannot restore.")
+                restored_at = now()
+                db.execute("INSERT INTO cases VALUES (?,?,?,?)",
+                           (row["record_id"], data["title"], data["created_at"],
+                            data.get("updated_at", restored_at)))
+                for v in data.get("versions", []):
+                    db.execute(
+                        "INSERT OR IGNORE INTO versions (case_id, number, created_at, actor, inputs, report, seal, previous_seal) VALUES (?,?,?,?,?,?,?,?)",
+                        (v["case_id"], v["number"], v["created_at"], v["actor"],
+                         v["inputs"] if isinstance(v["inputs"], str) else json.dumps(v["inputs"], ensure_ascii=True, sort_keys=True),
+                         v["report"] if isinstance(v["report"], str) else json.dumps(v["report"], ensure_ascii=True, sort_keys=True),
+                         v["seal"], v.get("previous_seal")))
+                db.execute("UPDATE soft_deleted SET restored_at = ? WHERE id = ?", (restored_at, trash_id))
+                self.log(db, row["record_id"], "case_restored_from_trash",
+                         {"trash_id": trash_id, "title": data["title"],
+                          "versions_restored": len(data.get("versions", []))})
+        return {"restored": True, "case_id": row["record_id"], "title": data["title"],
+                "versions_restored": len(data.get("versions", []))}
+
+    def permanent_delete_from_trash(self, trash_id):
+        """Permanently delete a soft-deleted record with no recovery."""
+        check_case_id(trash_id)
+        with self.lock, closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT * FROM soft_deleted WHERE id = ?", (trash_id,)).fetchone()
+            if not row:
+                raise CaseNotFound("Trash record not found.")
+            db.execute("DELETE FROM soft_deleted WHERE id = ?", (trash_id,))
+            self._prune_blobs(db)
+            self.log(db, row["record_id"], "case_permanently_deleted",
+                     {"trash_id": trash_id, "table": row["table_name"]})
+        return {"permanently_deleted": True, "record_id": row["record_id"]}
 
     def all_history_records(self):
         """Aggregate all historical invoices, documents, and photos across scans, cases, and shop ledgers."""

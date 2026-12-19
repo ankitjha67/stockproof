@@ -52,7 +52,7 @@ def units(row, product, kind):
     return quantity, unit, factor
 
 
-def classify_documents(uploads):
+def classify_documents(uploads, allow_cloud_llm=False):
     candidates = []
     reviews = []
     summaries = []
@@ -74,7 +74,7 @@ def classify_documents(uploads):
             continue
         accepted_hashes.add(digest)
         try:
-            document = parse_document(name, kind, data)
+            document = parse_document(name, kind, data, allow_cloud_llm=allow_cloud_llm)
         except (DocumentError, ImportError, OSError, RuntimeError) as exc:
             summary["status"] = "held"
             reason = str(exc) if isinstance(exc, DocumentError) else "This source could not be extracted. Try a clear image, text PDF, or CSV."
@@ -298,7 +298,7 @@ def validate_salvage(salvage, products, stock):
     return cleaned, summary
 
 
-def reconcile(uploads, catalog, start, end, complete, overrides=None, salvage=None, gstr2b=None):
+def reconcile(uploads, catalog, start, end, complete, overrides=None, salvage=None, gstr2b=None, allow_cloud_llm=False):
     start, end = parse_date(start), parse_date(end)
     if start > end or (end - start).days > 365:
         raise DocumentError("Choose a start and cutoff date within a one-year period.")
@@ -318,7 +318,7 @@ def reconcile(uploads, catalog, start, end, complete, overrides=None, salvage=No
             raise DocumentError("Each manual match needs a catalog SKU and a short reason.")
 
     matcher = ItemMatcher(products)
-    documents, summaries, reviews = classify_documents(uploads)
+    documents, summaries, reviews = classify_documents(uploads, allow_cloud_llm=allow_cloud_llm)
     included = defaultdict(list)
     excluded = []
     used_overrides = set()

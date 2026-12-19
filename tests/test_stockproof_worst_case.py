@@ -211,6 +211,7 @@ def test_adversarial_llm_hallucinations_never_produce_false_stock(isolated_env, 
         "2026-11-01",
         "2026-11-16",
         True,
+        allow_cloud_llm=True,
     )
     assert report["counted_rows"] == 0
     assert report["status"] == "provisional"

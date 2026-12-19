@@ -27,7 +27,7 @@ const DEFAULT_PREFS = {
 };
 let prefs = { ...DEFAULT_PREFS };
 
-const VALID_VIEWS = new Set(['all', 'claim', 'vault', 'ledger', 'scans', 'history', 'privacy']);
+const VALID_VIEWS = new Set(['all', 'claim', 'vault', 'ledger', 'scans', 'history', 'privacy', 'audit']);
 
 function loadPrefs() {
   try {
@@ -85,6 +85,7 @@ const VIEW_LABELS = {
   scans: 'Scans and AI',
   history: 'History and RAG',
   privacy: 'Privacy and DPDP',
+  audit: 'Audit trail',
 };
 
 function updateSubbarMeta() {
@@ -135,8 +136,13 @@ function setActiveView(viewName, options = {}) {
     refreshPrivacyCenter();
   } else if (next === 'vault') {
     refreshCases();
+    refreshTrash();
   } else if (next === 'ledger' && typeof window.renderDashboard === 'function') {
     window.renderDashboard();
+  } else if (next === 'audit') {
+    refreshAuditTrail();
+  } else if (next === 'all') {
+    refreshHomeDashboard();
   }
   if (options.scrollTarget) {
     get(options.scrollTarget)?.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -1523,7 +1529,7 @@ async function openCase(id) {
 }
 
 async function deleteCase(entry) {
-  if (state.busy || !window.confirm(`Delete "${entry.title}" and all ${entry.versions} sealed versions from this device? This cannot be undone.`)) return;
+  if (state.busy || !window.confirm(`Move "${entry.title}" to trash? It will be recoverable for 30 days.`)) return;
   try {
     await api(`/api/cases/${entry.id}`, { method: 'DELETE' });
     if (state.caseId === entry.id) {
@@ -3073,7 +3079,7 @@ async function eraseEntireLocalVault() {
     const res = await api('/api/privacy/erase-all', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: phrase }),
+      body: JSON.stringify({ confirm: phrase, double_confirm: true }),
     });
     if (confirmIn) confirmIn.value = '';
     const btn = get('#dpdp-erase-vault-btn');
@@ -4144,3 +4150,202 @@ window.loadLedgerIntoWorkspace = async function loadLedgerIntoWorkspace(data) {
     } catch (_) {}
   }, 1000);
 })();
+
+// --- Audit trail ---
+let auditOffset = 0;
+const AUDIT_PAGE_SIZE = 50;
+
+async function refreshAuditTrail() {
+  const filter = get('#audit-filter')?.value || '';
+  try {
+    const url = `/api/audit?limit=${AUDIT_PAGE_SIZE}&offset=${auditOffset}` + (filter ? `&action=${filter}` : '');
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = get('#audit-list');
+    if (!data.entries || data.entries.length === 0) {
+      list.innerHTML = '<p class="empty-state">No audit entries</p>';
+    } else {
+      list.innerHTML = data.entries.map(e => {
+        const detail = typeof e.detail === 'object' ? JSON.stringify(e.detail, null, 1) : String(e.detail || '');
+        const time = e.at ? new Date(e.at).toLocaleString() : '';
+        return `<div class="audit-entry">
+          <div class="audit-entry-header"><span class="audit-entry-action">${esc(e.action)}</span><span class="audit-entry-time">${esc(time)}</span></div>
+          <div class="audit-entry-detail">${esc(e.case_id || '')} - ${esc(detail)}</div>
+          <div class="audit-entry-hash">Hash: ${esc((e.entry_hash || '').slice(0, 16))}...</div>
+        </div>`;
+      }).join('');
+    }
+    const info = get('#audit-page-info');
+    if (info) info.textContent = `${auditOffset + 1} - ${Math.min(auditOffset + AUDIT_PAGE_SIZE, data.total)} of ${data.total}`;
+    const prev = get('#audit-prev');
+    const next = get('#audit-next');
+    if (prev) prev.disabled = auditOffset === 0;
+    if (next) next.disabled = auditOffset + AUDIT_PAGE_SIZE >= data.total;
+    const hcStat = get('#hc-audit-stat');
+    if (hcStat) hcStat.textContent = `${data.total} entries`;
+  } catch (_) {}
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+get('#audit-filter')?.addEventListener('change', () => { auditOffset = 0; refreshAuditTrail(); });
+get('#audit-refresh')?.addEventListener('click', refreshAuditTrail);
+get('#audit-prev')?.addEventListener('click', () => { auditOffset = Math.max(0, auditOffset - AUDIT_PAGE_SIZE); refreshAuditTrail(); });
+get('#audit-next')?.addEventListener('click', () => { auditOffset += AUDIT_PAGE_SIZE; refreshAuditTrail(); });
+
+get('#audit-verify')?.addEventListener('click', async () => {
+  const status = get('#audit-chain-status');
+  if (!status) return;
+  try {
+    const res = await fetch('/api/vault/health');
+    const data = await res.json();
+    if (data.audit_intact) {
+      status.className = 'audit-chain-status ok';
+      status.textContent = 'Audit chain verified - all hashes intact (' + (data.audit_entries || 0) + ' entries)';
+    } else {
+      status.className = 'audit-chain-status broken';
+      status.textContent = 'Audit chain BROKEN - possible tampering detected (' + (data.audit_entries || 0) + ' entries checked)';
+    }
+    status.hidden = false;
+  } catch (_) {
+    status.className = 'audit-chain-status broken';
+    status.textContent = 'Could not verify audit chain';
+    status.hidden = false;
+  }
+});
+
+// --- Recently deleted / trash ---
+async function refreshTrash() {
+  try {
+    const res = await fetch('/api/trash');
+    if (!res.ok) return;
+    const data = await res.json();
+    const list = get('#trash-list');
+    if (!data.items || data.items.length === 0) {
+      list.innerHTML = '<p class="empty-state">No deleted items</p>';
+      return;
+    }
+    list.innerHTML = data.items.map(item => {
+      const deleted = item.deleted_at ? new Date(item.deleted_at).toLocaleDateString() : '';
+      const expires = item.expires_at ? new Date(item.expires_at).toLocaleDateString() : '';
+      return `<div class="trash-item">
+        <div class="trash-item-info">
+          <div class="trash-item-title">${esc(item.record_title)}</div>
+          <div class="trash-item-meta">Deleted ${esc(deleted)} - recoverable until ${esc(expires)}</div>
+        </div>
+        <div class="trash-item-actions">
+          <button type="button" class="secondary small" data-trash-restore="${esc(item.id)}">Restore</button>
+          <button type="button" class="danger small" data-trash-delete="${esc(item.id)}" data-trash-title="${esc(item.record_title)}">Delete forever</button>
+        </div>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('[data-trash-restore]').forEach(btn => {
+      btn.addEventListener('click', () => restoreFromTrash(btn.dataset.trashRestore));
+    });
+    list.querySelectorAll('[data-trash-delete]').forEach(btn => {
+      btn.addEventListener('click', () => permanentDeleteFromTrash(btn.dataset.trashDelete, btn.dataset.trashTitle));
+    });
+  } catch (_) {}
+}
+
+window.restoreFromTrash = async function(trashId) {
+  try {
+    const res = await fetch(`/api/trash/${trashId}/restore`, { method: 'POST' });
+    const data = await res.json();
+    if (data.restored) {
+      showNotice(`Restored: ${data.title}`);
+      refreshTrash();
+      refreshCases();
+    } else {
+      showNotice(data.error || 'Restore failed', true);
+    }
+  } catch (e) { showNotice('Restore failed: ' + e.message, true); }
+};
+
+window.permanentDeleteFromTrash = async function(trashId, title) {
+  if (!window.confirm(`Permanently delete "${title}"? This cannot be undone.`)) return;
+  try {
+    const res = await fetch(`/api/trash/${trashId}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.permanently_deleted) {
+      showNotice('Permanently deleted');
+      refreshTrash();
+    } else {
+      showNotice(data.error || 'Delete failed', true);
+    }
+  } catch (e) { showNotice('Delete failed: ' + e.message, true); }
+};
+
+// --- Home dashboard ---
+async function refreshHomeDashboard() {
+  try {
+    const [casesRes, auditRes, trashRes] = await Promise.all([
+      fetch('/api/cases').then(r => r.ok ? r.json() : {}),
+      fetch('/api/audit?limit=1').then(r => r.ok ? r.json() : {}),
+      fetch('/api/trash').then(r => r.ok ? r.json() : {}),
+    ]);
+    const hcVault = get('#hc-vault-stat');
+    if (hcVault && casesRes.cases) hcVault.textContent = casesRes.cases.length + ' cases';
+    const hcAudit = get('#hc-audit-stat');
+    if (hcAudit && auditRes.total != null) hcAudit.textContent = auditRes.total + ' entries';
+  } catch (_) {}
+  refreshTrash();
+}
+
+// Home card navigation
+for (const card of document.querySelectorAll('.home-card[data-nav]')) {
+  card.addEventListener('click', () => setActiveView(card.dataset.nav));
+}
+
+// --- Countdown timers for destructive operations ---
+const origEraseHandler = get('#dpdp-erase-vault-btn');
+if (origEraseHandler) {
+  let eraseCountdownActive = false;
+  let eraseTimer = null;
+  origEraseHandler.addEventListener('click', function(e) {
+    e.stopImmediatePropagation();
+    const input = get('#dpdp-erase-confirm-input');
+    const btn = this;
+    if (eraseCountdownActive) {
+      clearInterval(eraseTimer);
+      eraseCountdownActive = false;
+      btn.textContent = 'Erase local vault';
+      return;
+    }
+    if (!input || input.value.trim() !== 'ERASE LOCAL VAULT') return;
+    eraseCountdownActive = true;
+    let countdown = 10;
+    const origText = btn.textContent;
+    btn.textContent = `Erasing in ${countdown}s - click to cancel`;
+    eraseTimer = setInterval(() => {
+      countdown--;
+      if (countdown <= 0) {
+        clearInterval(eraseTimer);
+        eraseCountdownActive = false;
+        btn.textContent = origText;
+        performVaultErase(input.value.trim());
+      } else {
+        btn.textContent = `Erasing in ${countdown}s - click to cancel`;
+      }
+    }, 1000);
+  }, { capture: true });
+}
+
+async function performVaultErase(phrase) {
+  try {
+    const res = await fetch('/api/privacy/erase-all', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: phrase, double_confirm: true }),
+    });
+    const data = await res.json();
+    if (data.erased) {
+      showNotice('Local vault erased');
+      refreshCases();
+    } else {
+      showNotice(data.error || 'Erase failed', true);
+    }
+  } catch (e) { showNotice('Erase failed: ' + e.message, true); }
+  const btn = get('#dpdp-erase-vault-btn');
+  if (btn) btn.disabled = false;
+}

@@ -390,7 +390,7 @@ SLIDES = [
         "id": 8, "title": "Privacy and DPDP Act 2023",
         "content": "<div class='four-boxes'><div class='pbox'><b>Local-First</b><br>All processing on 127.0.0.1<br>SQLite vault on device</div><div class='pbox'><b>Consent-Gated</b><br>Cloud LLM off by default<br>Merchant controls data</div><div class='pbox'><b>PII Redaction</b><br>Names, Aadhaar stripped<br>Zero-retention headers</div><div class='pbox'><b>Right to Erasure</b><br>PRAGMA secure_delete=ON<br>Complete destruction</div></div>",
         "notes": "DEMO: App shows Privacy and DPDP center. Point to consent toggle and erasure controls.",
-        "actions": ["show_privacy"],
+        "actions": ["demo_english", "show_privacy"],
     },
     {
         "id": 9, "title": "Evidence Integrity",
@@ -458,7 +458,7 @@ def main():
         print(f"         Start: python -m stockproof")
     print()
 
-    server = HTTPServer(("0.0.0.0", SERVER_PORT), PresenterHandler)
+    server = HTTPServer(("127.0.0.1", SERVER_PORT), PresenterHandler)
     threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{SERVER_PORT}")).start()
 
     try:

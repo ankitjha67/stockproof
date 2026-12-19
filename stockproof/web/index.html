@@ -26,6 +26,7 @@
         <button type="button" class="nav-tab" data-view="scans" id="nav-scans" data-i18n="nav_scans">Scans and AI</button>
         <button type="button" class="nav-tab" data-view="history" id="nav-history" data-i18n="nav_history">History and RAG</button>
         <button type="button" class="nav-tab" data-view="privacy" id="nav-privacy" data-i18n="nav_privacy">Privacy and DPDP</button>
+        <button type="button" class="nav-tab" data-view="audit" id="nav-audit" data-i18n="nav_audit">Audit trail</button>
       </nav>
       <div class="bar-utils">
         <select id="lang-select" class="sp-lang-select topbar-lang" aria-label="Select Indian language"></select>
@@ -538,6 +539,83 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section class="app-section home-dashboard" id="home-dashboard" data-section="home">
+      <div class="home-cards-grid">
+        <button type="button" class="home-card" data-nav="claim">
+          <span class="home-card-icon">[Claim]</span>
+          <span class="home-card-title" data-i18n="nav_claim">Claim pack</span>
+          <span class="home-card-stat" id="hc-claim-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="vault">
+          <span class="home-card-icon">[Vault]</span>
+          <span class="home-card-title" data-i18n="nav_vault">Saved vault</span>
+          <span class="home-card-stat" id="hc-vault-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="ledger">
+          <span class="home-card-icon">[Ledger]</span>
+          <span class="home-card-title" data-i18n="nav_ledger">Stock ledger</span>
+          <span class="home-card-stat" id="hc-ledger-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="scans">
+          <span class="home-card-icon">[Scans]</span>
+          <span class="home-card-title" data-i18n="nav_scans">Scans and AI</span>
+          <span class="home-card-stat" id="hc-scans-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="history">
+          <span class="home-card-icon">[History]</span>
+          <span class="home-card-title" data-i18n="nav_history">History and RAG</span>
+          <span class="home-card-stat" id="hc-history-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="privacy">
+          <span class="home-card-icon">[Privacy]</span>
+          <span class="home-card-title" data-i18n="nav_privacy">Privacy and DPDP</span>
+          <span class="home-card-stat" id="hc-privacy-stat">-</span>
+        </button>
+        <button type="button" class="home-card" data-nav="audit">
+          <span class="home-card-icon">[Audit]</span>
+          <span class="home-card-title" data-i18n="nav_audit">Audit trail</span>
+          <span class="home-card-stat" id="hc-audit-stat">-</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="panel app-section audit-trail" id="audit-section" data-section="audit" aria-labelledby="audit-title">
+      <div class="panel-title"><div><h2 id="audit-title" data-i18n="sec_audit">Audit trail</h2><p>Every operation is hash-chained and tamper-evident</p></div>
+        <div class="audit-controls">
+          <select id="audit-filter" aria-label="Filter by action type">
+            <option value="">All actions</option>
+            <option value="case_soft_deleted">Case deleted</option>
+            <option value="case_restored_from_trash">Case restored</option>
+            <option value="case_permanently_deleted">Permanently deleted</option>
+            <option value="shop_created">Shop created</option>
+            <option value="shop_updated">Shop updated</option>
+            <option value="shop_deleted">Shop deleted</option>
+            <option value="document_added">Document added</option>
+            <option value="consent_granted">Consent granted</option>
+            <option value="consent_withdrawn">Consent withdrawn</option>
+            <option value="share_created">Share created</option>
+            <option value="share_revoked">Share revoked</option>
+            <option value="purge_scan_archive">Scan archive purged</option>
+            <option value="vault_erased">Vault erased</option>
+          </select>
+          <button type="button" id="audit-refresh" class="secondary small">Refresh</button>
+          <button type="button" id="audit-verify" class="secondary small">Verify chain</button>
+        </div>
+      </div>
+      <div id="audit-chain-status" class="audit-chain-status" hidden></div>
+      <div id="audit-list" class="audit-list"><p class="empty-state" data-i18n="audit_empty">No audit entries yet</p></div>
+      <div class="audit-pagination">
+        <button type="button" id="audit-prev" class="text-button" disabled>Previous</button>
+        <span id="audit-page-info"></span>
+        <button type="button" id="audit-next" class="text-button" disabled>Next</button>
+      </div>
+    </section>
+
+    <section class="panel app-section trash-bin" id="trash-section" data-section="vault" aria-labelledby="trash-title">
+      <div class="panel-title"><div><h2 id="trash-title" data-i18n="sec_trash">Recently deleted</h2><p>Items are recoverable for 30 days</p></div></div>
+      <div id="trash-list" class="trash-list"><p class="empty-state" data-i18n="trash_empty">No deleted items</p></div>
     </section>
 
     <footer><span>StockProof / Paytm Build for India AI Hackathon</span><span>Evidence for review. Stock quantities do not determine claim coverage.</span></footer>

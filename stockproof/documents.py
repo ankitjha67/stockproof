@@ -576,6 +576,7 @@ def apply_llm_extraction_to_document(document, llm_res):
 
 
 _LLM_DOC_CACHE = OrderedDict()
+_allow_cloud_llm_flag = False
 
 
 class ImageOcrExtractor(Extractor):
@@ -594,7 +595,7 @@ class ImageOcrExtractor(Extractor):
         except DocumentError as exc:
             local_error = exc
 
-        use_llm = os.environ.get("STOCKPROOF_OCR_LLM_FALLBACK") == "1"
+        use_llm = os.environ.get("STOCKPROOF_OCR_LLM_FALLBACK") == "1" and _allow_cloud_llm_flag
         needs_llm = local_error is not None or not document.rows or bool(document.issues)
         if use_llm and needs_llm:
             from .llm_vision import extract_scan_with_llm
@@ -772,7 +773,9 @@ def detect_document_kind(name, data, *, allow_ocr=False):
     return {"kind": None, "method": "unknown", "detail": "Could not infer document type.", "document_date": doc_date}
 
 
-def parse_document(name, kind, data, *, extractor=None):
+def parse_document(name, kind, data, *, extractor=None, allow_cloud_llm=False):
+    global _allow_cloud_llm_flag
+    _allow_cloud_llm_flag = allow_cloud_llm
     suffix = check_upload(name, kind, data)
     document = Document(name, kind, hashlib.sha256(data).hexdigest())
     active = extractor or get_extractor(suffix)

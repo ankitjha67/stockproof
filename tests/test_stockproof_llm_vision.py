@@ -210,7 +210,7 @@ def test_multi_tier_vision_to_text_to_local_ocr_fallback_cascade(monkeypatch):
     monkeypatch.setattr(docs_mod, "text_lines", lambda *a, **k: (_ for _ in ()).throw(DocumentError("Blurry scan")))
     monkeypatch.setattr(docs_mod, "qr_tokens_for", lambda *a, **k: [])
     monkeypatch.setattr(llm_mod, "extract_scan_with_llm", lambda *a, **k: res1)
-    recovered = docs_mod.parse_document("blurry-snap.jpg", "invoice", b"\xff\xd8\xff\xe0fake-jpeg")
+    recovered = docs_mod.parse_document("blurry-snap.jpg", "invoice", b"\xff\xd8\xff\xe0fake-jpeg", allow_cloud_llm=True)
     assert recovered.reference == "FALL-101" and recovered.issuer == "Fallback Traders"
     assert len(recovered.rows) == 1 and recovered.rows[0].quantity == "4"
     assert "Vision LLM" in recovered.rows[0].source.method

@@ -40,6 +40,7 @@ SHARE_PAGE_PATH = re.compile(r"/share/([0-9a-f]{32})")
 VERIFY_SEAL_PATH = re.compile(r"/verify/([0-9a-fA-F]{1,128})")
 SHOP_PATH = re.compile(r"/api/shops/([0-9a-f]{32})(?:/(documents|aliases|position|cover-check|claim-inputs)(?:/([0-9a-f]{32}))?)?")
 SCAN_PATH = re.compile(r"/api/scans/([0-9a-f]{32})")
+TRASH_PATH = re.compile(r"/api/trash/([0-9a-f]{32})(?:/(restore))?")
 HISTORY_BLOB_PATH = re.compile(r"/api/history/blob/([0-9a-f]{64})")
 HISTORY_ITEM_PATH = re.compile(r"/api/history/item/([0-9a-f]{64})")
 WEB_FILES = {"/": ("index.html", "text/html"), "/styles.css": ("styles.css", "text/css"),
@@ -237,12 +238,20 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, (WEB / "surveyor.html").read_bytes(), "text/html")
         elif match := VERIFY_SEAL_PATH.fullmatch(path):
             self.guarded(lambda: self.vault().lookup_seal(match.group(1)))
+        elif path == "/api/audit":
+            self.guarded(lambda: self.vault().get_audit_trail(query))
+        elif path == "/api/trash":
+            self.guarded(lambda: {"items": self.vault().list_soft_deleted()})
         elif path == "/api/vault/health":
             self.guarded(lambda: self.vault().integrity_check())
         elif path == "/api/privacy/overview":
             self.guarded(lambda: {**self.vault().privacy_overview(), "llm": llm_status()})
         elif path == "/api/demo-state":
-            self.respond(200, _demo_state, extra_headers={"Access-Control-Allow-Origin": "*"})
+            origin = self.headers.get("Origin", "")
+            cors = {}
+            if origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:"):
+                cors["Access-Control-Allow-Origin"] = origin
+            self.respond(200, _demo_state, extra_headers=cors)
         elif path == "/api/languages":
             self.guarded(lambda: {"languages": list(INDIAN_LANGUAGES), "default": "en-IN"})
         elif path == "/api/llm/status":
@@ -418,7 +427,7 @@ class Handler(BaseHTTPRequestHandler):
             version=payload.get("version"),
             expires_hours=payload.get("expires_hours", 72),
             label=payload.get("label"),
-            consent_confirmed=payload.get("consent_confirmed", True),
+            consent_confirmed=payload.get("consent_confirmed", False),
             redact_pii_flag=bool(payload.get("redact_pii", False)),
         )
 
@@ -837,7 +846,8 @@ class Handler(BaseHTTPRequestHandler):
         payload = self.body(MAX_VERIFY)
         if not isinstance(payload, dict):
             raise DocumentError("Send a JSON confirmation request.")
-        return self.vault().erase_all_local_data(payload.get("confirm", ""))
+        return self.vault().erase_all_local_data(
+            payload.get("confirm", ""), double_confirm=bool(payload.get("double_confirm", False)))
 
     def _build_assistant_snapshot(self, client_report=None, active_title="", extra=None):
         snapshot = {"active_case_title": str(active_title or "")[:120]}
@@ -1037,14 +1047,25 @@ class Handler(BaseHTTPRequestHandler):
         global _demo_state
         path, _ = self.parsed_path()
         if path == "/api/demo-command":
+            if not self.local():
+                return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
+                if length < 0 or length > 8192:
+                    self.respond(400, {"error": "Request too large."})
+                    return
                 raw = self.rfile.read(length)
                 body = json.loads(raw)
-                _demo_state = {**_demo_state, **body, "seq": _demo_state["seq"] + 1}
-                self.respond(200, _demo_state, extra_headers={"Access-Control-Allow-Origin": "*"})
+                DEMO_KEYS = {"view", "lang", "action", "seq"}
+                filtered = {k: v for k, v in body.items() if k in DEMO_KEYS and isinstance(v, (str, int, type(None)))}
+                _demo_state = {**_demo_state, **filtered, "seq": _demo_state["seq"] + 1}
+                origin = self.headers.get("Origin", "")
+                cors = {}
+                if origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:"):
+                    cors["Access-Control-Allow-Origin"] = origin
+                self.respond(200, _demo_state, extra_headers=cors)
             except Exception as exc:
-                self.respond(400, {"error": str(exc)}, extra_headers={"Access-Control-Allow-Origin": "*"})
+                self.respond(400, {"error": str(exc)})
             return
         elif path == "/api/reconcile":
             self.guarded(lambda: decode_request(self.body(MAX_REQUEST)), heavy=True)
@@ -1072,6 +1093,12 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(lambda: self.vault().purge_scan_archive(), heavy=True)
         elif path == "/api/privacy/erase-all":
             self.guarded(self.erase_all_privacy_handler, heavy=True)
+        elif match := TRASH_PATH.fullmatch(path):
+            trash_id, action = match.groups()
+            if action == "restore":
+                self.guarded(lambda: self.vault().restore_from_trash(trash_id))
+            else:
+                self.respond(404, {"error": "Page not found."})
         elif path == "/api/cases":
             self.guarded(self.save_case, heavy=True)
         elif match := CASE_PATH.fullmatch(path):
@@ -1139,6 +1166,12 @@ class Handler(BaseHTTPRequestHandler):
         if scan_match:
             self.guarded(lambda: self.vault().delete_scan_extraction(scan_match.group(1)))
             return
+        trash_match = TRASH_PATH.fullmatch(path)
+        if trash_match:
+            trash_id, action = trash_match.groups()
+            if action is None:
+                self.guarded(lambda: self.vault().permanent_delete_from_trash(trash_id))
+                return
         self.respond(404, {"error": "Page not found."})
 
 

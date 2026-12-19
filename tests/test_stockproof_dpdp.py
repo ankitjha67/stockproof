@@ -326,7 +326,7 @@ def test_dpdp_global_share_revocation_scan_purge_and_complete_vault_erasure_with
         st_bad_erase, _ = _api_call(port, "POST", "/api/privacy/erase-all", {"confirm": "wrong"})
         assert st_bad_erase == 400
 
-        st_erase, erase_res = _api_call(port, "POST", "/api/privacy/erase-all", {"confirm": "ERASE LOCAL VAULT"})
+        st_erase, erase_res = _api_call(port, "POST", "/api/privacy/erase-all", {"confirm": "ERASE LOCAL VAULT", "double_confirm": True})
         assert st_erase == 200 and erase_res["erased"] is True
         assert erase_res["cases_erased"] == 1 and erase_res["shops_erased"] == 1
 
