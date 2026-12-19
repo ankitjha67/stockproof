@@ -2,6 +2,12 @@
 
 StockProof creates a traceable stock reconciliation for a small shop preparing evidence after an incident. It reads purchase invoices, sales records, supplier return slips and an opening count. The application links every counted movement to its source and keeps unresolved records in review.
 
+## Screenshots (Android - OnePlus 9)
+
+| Home | Claim Pack | Saved Vault | History & RAG | Menu |
+|------|------------|-------------|---------------|------|
+| ![Home](screenshots/01-overview.png) | ![Claim](screenshots/02-claim-pack.png) | ![Vault](screenshots/03-saved-vault.png) | ![History](screenshots/04-history.png) | ![Menu](screenshots/05-menu.png) |
+
 ## Run StockProof
 
 ```powershell
