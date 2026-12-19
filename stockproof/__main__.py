@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from .documents import DocumentError, MAX_FILE_BYTES, check_upload, detect_document_kind, parse_document
 from .gstr2b import validate_gstr2b_upload
 from .llm_assistant import INDIAN_LANGUAGES, answer_merchant_chat, assist_sku_suggestion
-from .llm_vision import extract_scan_with_llm, llm_status, load_local_dotenv, probe_all_providers
+from .llm_vision import extract_scan_with_llm, llm_status, load_local_dotenv, probe_all_providers, PROVIDERS
 from .rag import answer_history_rag, build_rag_chunks, build_rag_citations, retrieve_rag
 from .reconcile import reconcile
 from .redact import REDACTION_CATEGORIES, inspect_redaction
@@ -196,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(value)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; frame-ancestors 'self' http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'self'")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
@@ -256,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(lambda: {"languages": list(INDIAN_LANGUAGES), "default": "en-IN"})
         elif path == "/api/llm/status":
             self.guarded(llm_status)
+        elif path == "/api/llm/provider-order":
+            self.guarded(lambda: {"priority": (os.environ.get("STOCKPROOF_LLM_PRIORITY") or "").strip(), "providers": [{"id": p["id"], "name": p["name"]} for p in PROVIDERS]})
         elif path == "/api/scans":
             self.guarded(lambda: {"scans": self.vault().list_scan_extractions(), "llm": llm_status()})
         elif match := SCAN_PATH.fullmatch(path):
@@ -1047,7 +1049,9 @@ class Handler(BaseHTTPRequestHandler):
         global _demo_state
         path, _ = self.parsed_path()
         if path == "/api/demo-command":
-            if not self.local():
+            origin = self.headers.get("Origin", "")
+            if not (origin.startswith("http://localhost:") or origin.startswith("http://127.0.0.1:")):
+                self.respond(403, {"error": "Local access only."})
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -1079,6 +1083,18 @@ class Handler(BaseHTTPRequestHandler):
             self.guarded(self.llm_chat_handler, heavy=True)
         elif path == "/api/llm/assist":
             self.guarded(self.llm_assist_handler, heavy=True)
+        elif path == "/api/llm/provider-order":
+            if not self.local():
+                return
+            payload = self.body(4096)
+            if isinstance(payload, dict) and isinstance(payload.get("priority"), str):
+                os.environ["STOCKPROOF_LLM_PRIORITY"] = payload["priority"].strip()
+                from stockproof.llm_vision import _configured_providers
+                refreshed = _configured_providers()
+                self.respond(200, {"ok": True, "active_order": [p["id"] for p in refreshed]})
+            else:
+                self.respond(400, {"error": "Send {priority: 'provider1,provider2,...'}"})
+            return
         elif path == "/api/rag/query":
             self.guarded(self.rag_query_handler, heavy=True)
         elif path == "/api/privacy/redact-preview":

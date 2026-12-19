@@ -1833,6 +1833,7 @@ async function ingestScannedPhoto(name, base64) {
   const allowLlm = Boolean(prefs.allowLlm);
   const steps = [
     { id: 'photo', text: `Photo received: ${name} (${approxKb} KB)` },
+    { id: 'classify', text: 'Pre-classify: checking if image is a valid invoice document' },
     { id: 'extract', text: allowLlm ? 'Vision / Text LLM + two-pass OCR & e-invoice QR extraction' : 'Local two-pass RapidOCR & e-invoice QR extraction (LLM off)' },
     { id: 'scan_db', text: 'Save extracted scan record to SQLite scan_extractions DB' },
     { id: 'reconcile', text: 'Reconcile stock balances & AI catalog matching' },
@@ -1840,8 +1841,31 @@ async function ingestScannedPhoto(name, base64) {
   if (autoSave) {
     steps.push({ id: 'vault_db', text: 'Seal version into SQLite Vault DB' });
   }
-  opProgress.start(`Scanning ${name}`, steps, allowLlm ? 'Validating photo and sending to Vision LLM + OCR...' : 'Validating photo and running local two-pass OCR...');
-  opProgress.step('photo', 'ok', `Photo ready: ${name} (${approxKb} KB)`, 15);
+  opProgress.start(`Scanning ${name}`, steps, 'Checking if the image is a valid invoice...');
+  opProgress.step('photo', 'ok', `Photo ready: ${name} (${approxKb} KB)`, 10);
+  opProgress.step('classify', 'run', 'Running document pre-classification (OCR pattern match)...', 15);
+
+  try {
+    const classifyRes = await api('/api/detect-kind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, content: base64, allow_ocr: true }),
+    });
+    const detKind = classifyRes?.kind;
+    const detMethod = classifyRes?.method || 'unknown';
+    const detDetail = classifyRes?.detail || '';
+    if (!detKind || detKind === 'unknown') {
+      opProgress.step('classify', 'warn',
+        `Image does not appear to be a recognized document type (${detDetail || 'no invoice patterns found'}). Proceeding with best-effort extraction.`, 20);
+      opProgress.notify('Not a recognized invoice',
+        `"${name}" does not match known invoice patterns. It may be a stock photo or non-invoice document. Processing will continue but results may be limited.`, 'warn');
+    } else {
+      opProgress.step('classify', 'ok', `Document classified as: ${kinds[detKind] || detKind} (${detMethod}: ${detDetail || 'pattern matched'})`, 20);
+    }
+  } catch (classifyErr) {
+    opProgress.step('classify', 'warn', `Pre-classification skipped: ${classifyErr.message || 'error'}`, 20);
+  }
+
   opProgress.step('extract', 'run', allowLlm ? 'Running Vision/Text LLM (NVIDIA NIM / fallback) + local OCR...' : 'Running local two-pass RapidOCR + ZBar QR...', 22);
   opProgress.trickle(64, allowLlm ? [
     'Running local two-pass OCR & e-invoice QR check...',
@@ -1930,10 +1954,13 @@ async function ingestScannedPhoto(name, base64) {
       opProgress.notify(
         'Extracted via local OCR fallback',
         failedProviders.length
-          ? `Configured LLM provider(s) (${failedProviders.join(', ')}) failed; extracted ${extractedItems} item(s) using ${engineLabel}.`
-          : `Primary Vision LLM was unavailable; extracted ${extractedItems} item(s) using ${engineLabel}.`,
+          ? `Configured LLM provider(s) (${failedProviders.join(', ')}) failed; extracted ${extractedItems} item(s) using ${engineLabel}. Queued for LLM re-processing when network returns.`
+          : `Primary Vision LLM was unavailable; extracted ${extractedItems} item(s) using ${engineLabel}. Queued for LLM re-processing when network returns.`,
         'warn'
       );
+      if (!isOnline || failedProviders.length) {
+        queueOfflineScan(name, base64);
+      }
     } else if (fallbackUsed) {
       const fromLabel = failedProviders.length ? `${failedProviders.join(', ')} -> ${scan.provider}` : `${scan.provider} fallback model`;
       opProgress.step(
@@ -2134,6 +2161,49 @@ get('#camera-capture-input')?.addEventListener('change', async (event) => {
     showNotice(error.message, true);
     opProgress.notify('Could not read photo', error.message, 'error');
   }
+});
+
+get('#batch-scan-btn')?.addEventListener('click', () => {
+  if (state.busy) return;
+  get('#batch-capture-input')?.click();
+});
+
+get('#batch-capture-input')?.addEventListener('change', async (event) => {
+  const files = Array.from(event.target.files || []);
+  event.target.value = '';
+  if (!files.length || state.busy) return;
+  const maxFiles = Math.min(files.length, 20);
+  const batch = files.slice(0, maxFiles);
+  showNotice(`Processing ${batch.length} photos - classifying each before extraction...`);
+  let invoiceCount = 0;
+  let stockPhotoCount = 0;
+  for (const file of batch) {
+    if (state.busy) { await new Promise(r => setTimeout(r, 500)); }
+    if (file.size > 6 * 1024 * 1024) {
+      opProgress.notify('Photo too large', `${file.name} exceeds 6 MB, skipped.`, 'warn');
+      continue;
+    }
+    try {
+      const b64 = await readFile(file);
+      const fileName = file.name || `batch-${Date.now()}.jpg`;
+      const classifyRes = await api('/api/detect-kind', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: fileName, content: b64, allow_ocr: true }),
+      });
+      const detKind = classifyRes?.kind;
+      if (detKind && detKind !== 'unknown') {
+        invoiceCount++;
+        await ingestScannedPhoto(fileName, b64);
+      } else {
+        stockPhotoCount++;
+        opProgress.notify('Stock photo saved', `${fileName} is not an invoice - saved as stock evidence photo (no LLM processing).`, 'info');
+      }
+    } catch (err) {
+      opProgress.notify('Batch error', `${file.name}: ${err.message}`, 'error');
+    }
+  }
+  showNotice(`Batch complete: ${invoiceCount} invoices processed via LLM, ${stockPhotoCount} stock photos saved as evidence.`);
 });
 
 window.__spOnCameraScan = (name, base64, target) => {
@@ -2718,6 +2788,8 @@ function openOptionsDialog() {
   if (!dlg) return;
   syncPrefsControls();
   syncMenuSectionCards();
+  loadProviderList();
+  displayGpsData(loadGpsData());
   if (typeof dlg.showModal === 'function') {
     if (!dlg.open) dlg.showModal();
   } else {
@@ -4066,6 +4138,236 @@ get('#opt-reset-prefs')?.addEventListener('click', () => {
   renderAiStatus(llmRouterStatus);
   opProgress.notify('Preferences reset', 'Restored default workspace layout, language, scanning and AI settings.', 'ok');
 });
+
+// --- GPS Location Capture ---
+const GPS_STORAGE_KEY = 'stockproof_shop_gps';
+
+function loadGpsData() {
+  try {
+    const raw = localStorage.getItem(GPS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
+
+function displayGpsData(data) {
+  get('#opt-gps-lat').value = data ? data.lat.toFixed(6) : '';
+  get('#opt-gps-lng').value = data ? data.lng.toFixed(6) : '';
+  get('#opt-gps-acc').value = data ? `${data.accuracy} m` : '';
+  get('#opt-gps-time').value = data ? new Date(data.timestamp).toLocaleString() : '';
+}
+
+get('#opt-capture-gps')?.addEventListener('click', () => {
+  if (!navigator.geolocation) {
+    opProgress.notify('GPS unavailable', 'Geolocation is not supported by this browser or device.', 'error');
+    return;
+  }
+  get('#opt-capture-gps').textContent = 'Capturing...';
+  get('#opt-capture-gps').disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const data = {
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+        accuracy: Math.round(pos.coords.accuracy),
+        timestamp: Date.now(),
+      };
+      localStorage.setItem(GPS_STORAGE_KEY, JSON.stringify(data));
+      displayGpsData(data);
+      get('#opt-capture-gps').textContent = 'Capture shop GPS location';
+      get('#opt-capture-gps').disabled = false;
+      opProgress.notify('GPS captured', `Shop location: ${data.lat.toFixed(6)}, ${data.lng.toFixed(6)} (accuracy ${data.accuracy} m)`, 'ok');
+    },
+    (err) => {
+      get('#opt-capture-gps').textContent = 'Capture shop GPS location';
+      get('#opt-capture-gps').disabled = false;
+      opProgress.notify('GPS error', `Could not capture location: ${err.message}. Enable location permissions in device settings.`, 'error');
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+});
+
+get('#opt-clear-gps')?.addEventListener('click', () => {
+  localStorage.removeItem(GPS_STORAGE_KEY);
+  displayGpsData(null);
+  opProgress.notify('GPS cleared', 'Shop location data removed from device.', 'info');
+});
+
+displayGpsData(loadGpsData());
+
+// --- LLM Provider Fallback Order ---
+const PROVIDER_ORDER_KEY = 'stockproof_provider_order';
+let providerListData = [];
+
+async function loadProviderList() {
+  try {
+    const res = await api('/api/llm/provider-order');
+    const allProviders = res?.providers || [];
+    const currentPriority = (res?.priority || '').split(',').map(s => s.trim()).filter(Boolean);
+    const statusRes = await api('/api/llm/status');
+    const configured = statusRes?.configured_providers || [];
+    const disabled = JSON.parse(localStorage.getItem(PROVIDER_ORDER_KEY + '_disabled') || '[]');
+    if (currentPriority.length) {
+      providerListData = currentPriority.map(id => allProviders.find(p => p.id === id)).filter(Boolean);
+      for (const p of allProviders) {
+        if (!providerListData.find(x => x.id === p.id)) providerListData.push(p);
+      }
+    } else {
+      providerListData = [...allProviders];
+    }
+    providerListData = providerListData.map(p => ({
+      ...p,
+      configured: configured.includes(p.id),
+      enabled: !disabled.includes(p.id),
+    }));
+    renderProviderList();
+  } catch {}
+}
+
+function renderProviderList() {
+  const container = get('#llm-provider-list');
+  if (!container) return;
+  container.innerHTML = providerListData.map((p, i) => `
+    <label class="checkbox menu-toggle-card" draggable="true" data-provider-idx="${i}" style="cursor:grab;opacity:${p.configured ? 1 : 0.5}">
+      <input type="checkbox" data-provider-id="${p.id}" ${p.enabled && p.configured ? 'checked' : ''} ${!p.configured ? 'disabled' : ''}>
+      <span>
+        <strong>${i + 1}. ${p.name}</strong>
+        <small>${p.configured ? (p.enabled ? 'Active' : 'Disabled') : 'No API key configured'}</small>
+      </span>
+    </label>
+  `).join('');
+
+  container.querySelectorAll('[draggable]').forEach(el => {
+    el.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', el.dataset.providerIdx); });
+    el.addEventListener('dragover', (e) => { e.preventDefault(); el.style.borderTop = '2px solid #42A5F5'; });
+    el.addEventListener('dragleave', () => { el.style.borderTop = ''; });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.style.borderTop = '';
+      const fromIdx = parseInt(e.dataTransfer.getData('text/plain'));
+      const toIdx = parseInt(el.dataset.providerIdx);
+      if (fromIdx !== toIdx) {
+        const item = providerListData.splice(fromIdx, 1)[0];
+        providerListData.splice(toIdx, 0, item);
+        renderProviderList();
+      }
+    });
+  });
+
+  container.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const p = providerListData.find(x => x.id === cb.dataset.providerId);
+      if (p) p.enabled = cb.checked;
+    });
+  });
+}
+
+get('#opt-save-provider-order')?.addEventListener('click', async () => {
+  const enabled = providerListData.filter(p => p.enabled && p.configured).map(p => p.id);
+  const disabled = providerListData.filter(p => !p.enabled && p.configured).map(p => p.id);
+  localStorage.setItem(PROVIDER_ORDER_KEY + '_disabled', JSON.stringify(disabled));
+  try {
+    await api('/api/llm/provider-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ priority: enabled.join(',') }),
+    });
+    opProgress.notify('Provider order saved', `Fallback cascade: ${enabled.join(' -> ')} -> local_ocr`, 'ok');
+  } catch (err) {
+    opProgress.notify('Save failed', err.message, 'error');
+  }
+});
+
+get('#opt-reset-provider-order')?.addEventListener('click', async () => {
+  localStorage.removeItem(PROVIDER_ORDER_KEY + '_disabled');
+  try {
+    await api('/api/llm/provider-order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ priority: '' }),
+    });
+    await loadProviderList();
+    opProgress.notify('Provider order reset', 'Restored default cascade order.', 'ok');
+  } catch {}
+});
+
+// --- Offline Queue and Auto-Sync ---
+const OFFLINE_QUEUE_KEY = 'stockproof_offline_queue';
+let isOnline = navigator.onLine;
+
+function getOfflineQueue() {
+  try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]'); } catch { return []; }
+}
+
+function saveOfflineQueue(queue) {
+  localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue.slice(0, 50)));
+}
+
+function queueOfflineScan(name, base64) {
+  const queue = getOfflineQueue();
+  queue.push({ name, content: base64, timestamp: Date.now() });
+  saveOfflineQueue(queue);
+  updateOfflineBanner();
+}
+
+function updateOfflineBanner() {
+  let banner = get('#offline-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'offline-banner';
+    banner.style.cssText = 'position:fixed;bottom:60px;left:0;right:0;z-index:9999;padding:8px 16px;text-align:center;font-size:13px;font-weight:600;transition:all 0.3s;';
+    document.body.appendChild(banner);
+  }
+  const queue = getOfflineQueue();
+  if (!isOnline) {
+    banner.style.background = '#EF5350';
+    banner.style.color = '#fff';
+    banner.textContent = `Offline mode - ${queue.length} scan${queue.length !== 1 ? 's' : ''} queued for sync. Local OCR active, LLM processing will resume when network returns.`;
+    banner.style.display = 'block';
+  } else if (queue.length > 0) {
+    banner.style.background = '#FFA726';
+    banner.style.color = '#000';
+    banner.textContent = `${queue.length} offline scan${queue.length !== 1 ? 's' : ''} pending sync...`;
+    banner.style.display = 'block';
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+async function syncOfflineQueue() {
+  const queue = getOfflineQueue();
+  if (!queue.length || !isOnline) return;
+  opProgress.notify('Syncing offline scans', `Processing ${queue.length} queued scan(s) now that network is available...`, 'info');
+  const remaining = [];
+  for (const item of queue) {
+    try {
+      await ingestScannedPhoto(item.name, item.content);
+    } catch {
+      remaining.push(item);
+    }
+  }
+  saveOfflineQueue(remaining);
+  updateOfflineBanner();
+  if (remaining.length === 0) {
+    opProgress.notify('Offline sync complete', 'All queued scans have been processed.', 'ok');
+  } else {
+    opProgress.notify('Partial sync', `${remaining.length} scan(s) still pending.`, 'warn');
+  }
+}
+
+window.addEventListener('online', () => {
+  isOnline = true;
+  updateOfflineBanner();
+  opProgress.notify('Network restored', 'Connection detected. Syncing offline scans with LLM providers...', 'ok');
+  setTimeout(syncOfflineQueue, 2000);
+});
+
+window.addEventListener('offline', () => {
+  isOnline = false;
+  updateOfflineBanner();
+  opProgress.notify('Network lost', 'Working offline. Scans will use local OCR and queue for LLM sync when network returns.', 'warn');
+});
+
+updateOfflineBanner();
 
 window.StockProofApp = {
   setView: (view) => setActiveView(view),

@@ -348,7 +348,7 @@ SLIDES = [
         "id": 1, "title": "StockProof",
         "content": "<div class='big-title'>Stock<span class='accent'>Proof</span></div><div class='subtitle'>AI-Powered Stock Evidence for India's 63M+ MSMEs</div><div class='event-line'>Paytm Build for India AI Hackathon - Finale, Gurugram</div><div class='team-line'>Team: Ankit Kumar</div>",
         "notes": "Open with energy. 'Every year, millions of Indian shopkeepers lose twice...'",
-        "actions": ["launch_app"],
+        "actions": ["launch_app", "demo_english"],
     },
     {
         "id": 2, "title": "When Disaster Strikes, Merchants Lose Twice",

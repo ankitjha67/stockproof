@@ -127,7 +127,9 @@
               <input type="file" id="add-files" multiple accept=".csv,.txt,.pdf,.png,.jpg,.jpeg" aria-describedby="formats">
               <div class="source-actions" style="margin-top:8px;">
                 <input type="file" id="camera-capture-input" accept="image/*" capture="environment" aria-label="Capture invoice photo with camera" hidden>
+                <input type="file" id="batch-capture-input" accept="image/*" multiple aria-label="Capture multiple stock photos" hidden>
                 <button id="scan-camera-btn" type="button" class="secondary" data-i18n="btn_scan_camera">Scan invoice (Camera)</button>
+                <button id="batch-scan-btn" type="button" class="secondary">Batch stock photos</button>
               </div>
               <label class="checkbox" style="margin:8px 0 2px;"><input type="checkbox" id="auto-save-scan" checked> Auto-save scanned invoices into SQLite vault DB after OCR and AI matching.</label>
               <p class="small" id="formats">Drop CSV, TXT, PDF, PNG or JPEG files here, browse, or scan directly with camera (up to 50 files).</p>
@@ -669,6 +671,15 @@
         </div>
       </div>
       <div class="options-block">
+        <h3>LLM provider fallback order</h3>
+        <p class="small">Drag to reorder AI providers. Disabled providers are skipped. The cascade falls through in order until one succeeds, then local OCR as final fallback.</p>
+        <div id="llm-provider-list" class="menu-toggles-stack" style="max-height:220px;overflow-y:auto;"></div>
+        <div class="menu-tools-grid" style="margin-top:8px;">
+          <button type="button" id="opt-save-provider-order" class="secondary">Save provider order</button>
+          <button type="button" id="opt-reset-provider-order" class="text-button">Reset to default</button>
+        </div>
+      </div>
+      <div class="options-block">
         <h3>Interface, language and layout</h3>
         <div class="menu-fields-grid">
           <label for="opt-default-view">Startup section view
@@ -693,6 +704,20 @@
           </label>
         </div>
         <label class="checkbox menu-toggle-card" style="margin-top:10px;"><input type="checkbox" id="opt-show-subbar" checked> <span><strong>Quick-command sub-toolbar</strong><small>Display one-click workspace commands beneath the primary top navigation bar.</small></span></label>
+      </div>
+      <div class="options-block">
+        <h3>Shop and merchant location</h3>
+        <p class="small">Capture GPS coordinates of the shop for insurance claim geolocation evidence. Stored locally on device.</p>
+        <div class="menu-fields-grid">
+          <label>Latitude <input type="text" id="opt-gps-lat" readonly placeholder="Not captured"></label>
+          <label>Longitude <input type="text" id="opt-gps-lng" readonly placeholder="Not captured"></label>
+          <label>Accuracy <input type="text" id="opt-gps-acc" readonly placeholder="-"></label>
+          <label>Captured at <input type="text" id="opt-gps-time" readonly placeholder="-"></label>
+        </div>
+        <div class="menu-tools-grid" style="margin-top:8px;">
+          <button type="button" id="opt-capture-gps" class="secondary">Capture shop GPS location</button>
+          <button type="button" id="opt-clear-gps" class="text-button">Clear location</button>
+        </div>
       </div>
       <div class="options-block">
         <h3>System maintenance and quick tools</h3>
