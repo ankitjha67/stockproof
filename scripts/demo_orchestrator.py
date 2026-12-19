@@ -143,7 +143,7 @@ body.app-only .app-frame-wrap iframe { border-radius: 0; }
 <div class="presenter">
     <div class="top-bar">
         <span class="logo">StockProof Presenter</span>
-        <span class="slide-counter" id="counter">Slide 1 / 12</span>
+        <span class="slide-counter" id="counter">Slide 1 / 13</span>
         <button class="mode-toggle active" id="toggle-app" onclick="setMode('split')">Split View</button>
         <button class="mode-toggle" id="toggle-cast" onclick="setMode('cast')">Cast Mode</button>
         <button class="mode-toggle" id="toggle-fs" onclick="setMode('slides')">Slides Only</button>
@@ -405,13 +405,19 @@ SLIDES = [
         "actions": ["show_overview"],
     },
     {
-        "id": 11, "title": "45-Day Pilot",
+        "id": 11, "title": "Scalability and White-Label Revenue",
+        "content": "<div class='four-boxes'><div class='pbox'><b>White-Label SaaS</b><br>Paytm-branded StockProof<br>Per-shop subscription<br>INR 99-299/month/shop</div><div class='pbox'><b>AI Chat as Service</b><br>Chatbot stores all interactions<br>RAG-powered stock queries<br>Voice-first for Bharat merchants</div><div class='pbox'><b>Insurance Integration</b><br>Claim pack fee per filing<br>Surveyor portal licensing<br>Underwriter API access</div><div class='pbox'><b>Platform Scale</b><br>Multi-tenant SQLite sharding<br>CDN-served static + API backend<br>Kubernetes horizontal scaling</div></div><ul class='slide-bullets'><li>1.64 Cr merchants x INR 199/mo = INR 3,200 Cr ARR at 1% penetration</li><li>AI chat history becomes merchant intelligence - inventory trends, seasonal patterns</li><li>White-label: insurers, banks, NBFCs can embed StockProof in their apps</li><li>Data moat: SHA-256 sealed evidence creates network effects - surveyors prefer verified data</li></ul>",
+        "notes": "Revenue math: even 0.1% of Paytm merchants = 16,400 shops = INR 3.3 Cr ARR. Chat history is the data flywheel. White-label to other insurance providers is the expansion play.",
+        "actions": ["show_history"],
+    },
+    {
+        "id": 12, "title": "45-Day Pilot",
         "content": "<table class='tech-table'><tr><th>Phase</th><th>Days</th><th>Action</th></tr><tr><td>Setup</td><td>1-5</td><td>20 kirana shops in one Gurugram pin code</td></tr><tr><td>Calibration</td><td>6-15</td><td>Real invoices, tune OCR accuracy</td></tr><tr><td>Steady State</td><td>16-40</td><td>Weekly uploads, track accuracy</td></tr><tr><td>Evaluation</td><td>41-45</td><td>Measure traceability percentage</td></tr></table><div class='metrics'><span class='kill'>Kill: &lt;60% traceability</span><span class='success'>Success: &gt;80% traceability</span></div>",
         "notes": "Be direct. 'Give us 20 shops and 45 days. We'll prove it or kill it.'",
         "actions": ["show_ledger"],
     },
     {
-        "id": 12, "title": "India's Shopkeepers Deserve Better",
+        "id": 13, "title": "India's Shopkeepers Deserve Better",
         "content": "<div class='close-quote'>\"Once to the disaster. And again to the paperwork.\"</div><ul class='close-bullets'><li>Evidence that exists BEFORE the incident</li><li>In their own language (13 Indian languages)</li><li>AI that never depends on one provider</li><li>Sealed so a surveyor can trust it</li><li>Built for India's privacy law</li></ul><div class='big-ask'>Our Ask: Pilot StockProof with Paytm Insurance</div><div class='team-footer'>Team: Ankit Kumar | github.com/jhaankit/paytm-hackathon-stockproof</div>",
         "notes": "End strong. Pause after the quote. Then the ask. Then stop talking and wait for questions.",
         "actions": ["show_overview", "demo_english"],
