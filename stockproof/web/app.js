@@ -3483,6 +3483,11 @@ get('#chat-clear-btn')?.addEventListener('click', () => {
   ensureChatWelcome();
 });
 
+get('#chat-close-btn')?.addEventListener('click', () => {
+  const dlg = get('#ai-chat-dialog');
+  if (dlg && dlg.open) dlg.close();
+});
+
 get('#ai-chat-dialog')?.addEventListener('close', () => {
   if (window.StockProofVoice) window.StockProofVoice.stopListening();
   setMicButtonsListening(false);
